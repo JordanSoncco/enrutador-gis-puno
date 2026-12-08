@@ -70,12 +70,24 @@ struct SnapResult {
     bool is_blocked = false;
 };
 
+// Codigos de algoritmo en RouteTelemetry::solver_code
+inline constexpr std::uint8_t SOLVER_DIJKSTRA_CSR = 1;
+inline constexpr std::uint8_t SOLVER_ASTAR_BIDIR = 2;
+inline constexpr std::uint8_t SOLVER_ASTAR_HELD_KARP = 3;
+inline constexpr std::uint8_t SOLVER_ASTAR_SA_2OPT = 4;
+inline constexpr std::uint8_t SOLVER_DIJKSTRA_VORAZ = 5;
+
+// Modos configurables via FFI (motor_fijar_algoritmo_ruteo)
+inline constexpr std::uint8_t ROUTING_MODE_AUTO_FASE3 = 0;
+inline constexpr std::uint8_t ROUTING_MODE_DIJKSTRA_VORAZ = 1;
+inline constexpr std::uint8_t ROUTING_MODE_ASTAR_VORAZ = 2;
+
 struct RouteTelemetry {
     double total_distance_m = 0.0;
     double total_time_s = 0.0;
     double compute_time_us = 0.0;
     std::uint32_t nodes_expanded = 0;
-    std::uint8_t solver_code = 0;    // 1 = Dijkstra CSR
+    std::uint8_t solver_code = SOLVER_DIJKSTRA_CSR;
 };
 
 struct RouteResult {

@@ -28,6 +28,7 @@ class PanelConductor extends StatefulWidget {
   final ValueChanged<EsquinaNode> onCentrarEnNodo;
   final void Function(int oldIndex, int newIndex) onReordenarParadas;
   final VoidCallback? onUsarMiUbicacionComoOrigen;
+  final VoidCallback? onAbrirOptimizadorCarga;
   final bool navegacionActiva;
 
   const PanelConductor({
@@ -47,6 +48,7 @@ class PanelConductor extends StatefulWidget {
     required this.onCentrarEnNodo,
     required this.onReordenarParadas,
     this.onUsarMiUbicacionComoOrigen,
+    this.onAbrirOptimizadorCarga,
     this.navegacionActiva = false,
   });
 
@@ -222,7 +224,7 @@ class _PanelConductorState extends State<PanelConductor> {
                     const SizedBox(height: 2),
                     Text(
                       tieneParadas
-                          ? '${widget.modoTransporte.etiqueta} • Ruta más rápida (${widget.entregasSeleccionadas.length} ${widget.entregasSeleccionadas.length == 1 ? 'parada' : 'paradas'})'
+                          ? '${widget.modoTransporte.etiqueta} • ${widget.rutaResultado.solverEtiqueta} (${widget.entregasSeleccionadas.length} ${widget.entregasSeleccionadas.length == 1 ? 'parada' : 'paradas'})'
                           : (widget.origenSeleccionado == null
                               ? 'Toca una calle en el mapa para fijar tu punto de partida'
                               : 'Toca otro punto en el mapa o usa + Agregar parada'),
@@ -503,26 +505,51 @@ class _PanelConductorState extends State<PanelConductor> {
           const SizedBox(height: 6),
         ],
 
-        // Botón + Agregar parada
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: widget.onAbrirAgregarParada,
-            icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
-            label: Text(
-              '+ Agregar parada',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: p.acentoPrimario,
+        // Botón + Agregar parada y Optimizador de carga (Mochila C++20)
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: widget.onAbrirAgregarParada,
+                icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
+                label: Text(
+                  '+ Agregar parada',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.acentoPrimario,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
+            if (widget.onAbrirOptimizadorCarga != null) ...[
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: widget.onAbrirOptimizadorCarga,
+                icon: Icon(Icons.inventory_2_outlined, size: 17, color: p.acentoRuta),
+                label: Text(
+                  'Carga',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.acentoRuta,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  side: BorderSide(color: p.acentoRuta.withValues(alpha: 0.6)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ],
         ),
 
         // 4. Indicaciones calle por calle (al pulsar INICIO o si hay instrucciones)

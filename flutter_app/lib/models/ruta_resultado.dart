@@ -22,6 +22,7 @@ class RutaResultado {
   final List<LatLng> puntosPolilinea;
   final List<InstruccionVial> instrucciones;
   final double tiempoCalculoMs;
+  final int solverCode;
 
   const RutaResultado({
     required this.camino,
@@ -31,6 +32,7 @@ class RutaResultado {
     required this.puntosPolilinea,
     this.instrucciones = const [],
     this.tiempoCalculoMs = 0.0,
+    this.solverCode = 1,
   });
 
   factory RutaResultado.vacio() {
@@ -42,8 +44,17 @@ class RutaResultado {
       puntosPolilinea: [],
       instrucciones: [],
       tiempoCalculoMs: 0.0,
+      solverCode: 1,
     );
   }
+
+  String get solverEtiqueta => switch (solverCode) {
+        2 => 'A* Bidireccional',
+        3 => 'A* + Held-Karp',
+        4 => 'A* + SA+2-opt',
+        5 => 'Dijkstra + Voraz',
+        _ => 'Dijkstra CSR',
+      };
 
   bool get esVacio => camino.isEmpty;
   bool get tieneInalcanzables => inalcanzables.isNotEmpty;

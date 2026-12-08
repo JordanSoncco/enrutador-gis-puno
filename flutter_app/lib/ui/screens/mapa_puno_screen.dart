@@ -11,6 +11,7 @@ import '../../core/geo_utils.dart';
 import '../../core/gestor_mapa_offline.dart';
 import '../../core/grafo_vial_puno.dart';
 import '../../core/servicio_ubicacion.dart';
+import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
 import '../../features/municipal/municipal_controller.dart';
 import '../../features/routing/driver_controller.dart';
@@ -816,6 +817,15 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     );
   }
 
+  void _abrirOptimizadorCarga() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CargoOptimizerSheet(grafo: _grafo),
+    );
+  }
+
   void _mostrarModalCapasYModo() {
     final p = PaletaOrganic.of(context);
     showModalBottomSheet<void>(
@@ -1326,6 +1336,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                             }
                                           },
                                           onUsarMiUbicacionComoOrigen: _usarMiUbicacionComoOrigen,
+                                          onAbrirOptimizadorCarga: _abrirOptimizadorCarga,
                                           navegacionActiva: _navegacionActiva,
                                         )
                                       else

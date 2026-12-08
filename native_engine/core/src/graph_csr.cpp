@@ -140,6 +140,7 @@ bool GrafoVialCSR::cargarBase(BaseGraphData&& d) {
 
     node_blocked_bits_.assign((n + 63) / 64 + 1, 0);
     delta_slot_.assign(n, INVALID_NODE);
+    delta_in_slot_.assign(n, INVALID_NODE);
     asegurarBitsAristas(base_edges_ > 0 ? base_edges_ - 1 : 0);
 
     bool csr_ok = false;
@@ -253,6 +254,7 @@ NodeId GrafoVialCSR::agregarNodo(std::int32_t ext, bool tiene_coord, double lat,
     delta_ext_ids_.push_back(ext);
     ext_to_int_[ext] = id;
     delta_slot_.push_back(INVALID_NODE);
+    delta_in_slot_.push_back(INVALID_NODE);
     if (dead_.size()) dead_.push_back(false);
     if (node_blocked_bits_.size() < (id >> 6) + 2) node_blocked_bits_.resize((id >> 6) + 2, 0);
     if (!nombre.empty()) node_names_[id] = std::string(nombre);
@@ -265,7 +267,7 @@ NodeId GrafoVialCSR::agregarNodo(std::int32_t ext, bool tiene_coord, double lat,
 void GrafoVialCSR::insertarAdyDelta(std::size_t di) {
     const DeltaEdge& d = delta_edges_[di];
     const EdgeId id = base_edges_ + static_cast<EdgeId>(di);
-    auto push = [&](NodeId a, NodeId b, std::uint16_t f, std::int16_t dz) {
+    auto push_out = [&](NodeId a, NodeId b, std::uint16_t f, std::int16_t dz) {
         std::uint32_t& s = delta_slot_[a];
         if (s == INVALID_NODE) {
             s = static_cast<std::uint32_t>(delta_adj_.size());
@@ -273,8 +275,18 @@ void GrafoVialCSR::insertarAdyDelta(std::size_t di) {
         }
         delta_adj_[s].push_back(EdgeCSR{b, id, d.distance_m, d.travel_time_s, d.name, dz, f});
     };
-    push(d.u, d.v, d.flags_uv, d.dz_dm);
-    push(d.v, d.u, d.flags_vu, static_cast<std::int16_t>(-d.dz_dm));
+    auto push_in = [&](NodeId dest, NodeId src, std::uint16_t f, std::int16_t dz) {
+        std::uint32_t& s = delta_in_slot_[dest];
+        if (s == INVALID_NODE) {
+            s = static_cast<std::uint32_t>(delta_in_adj_.size());
+            delta_in_adj_.emplace_back();
+        }
+        delta_in_adj_[s].push_back(EdgeCSR{src, id, d.distance_m, d.travel_time_s, d.name, dz, f});
+    };
+    push_out(d.u, d.v, d.flags_uv, d.dz_dm);
+    push_out(d.v, d.u, d.flags_vu, static_cast<std::int16_t>(-d.dz_dm));
+    push_in(d.v, d.u, d.flags_uv, d.dz_dm);
+    push_in(d.u, d.v, d.flags_vu, static_cast<std::int16_t>(-d.dz_dm));
 }
 
 void GrafoVialCSR::borrarAdyDelta(std::size_t di) {
@@ -282,8 +294,13 @@ void GrafoVialCSR::borrarAdyDelta(std::size_t di) {
     const EdgeId id = base_edges_ + static_cast<EdgeId>(di);
     for (NodeId n : {d.u, d.v}) {
         const std::uint32_t s = delta_slot_[n];
-        if (s == INVALID_NODE) continue;
-        std::erase_if(delta_adj_[s], [id](const EdgeCSR& e) { return e.base_edge_id == id; });
+        if (s != INVALID_NODE) {
+            std::erase_if(delta_adj_[s], [id](const EdgeCSR& e) { return e.base_edge_id == id; });
+        }
+        const std::uint32_t si = delta_in_slot_[n];
+        if (si != INVALID_NODE) {
+            std::erase_if(delta_in_adj_[si], [id](const EdgeCSR& e) { return e.base_edge_id == id; });
+        }
     }
 }
 

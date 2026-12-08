@@ -183,6 +183,43 @@ FFI_EXPORT int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
                                                int32_t max_items,
                                                char* out_json, int32_t cap_json);
 
+/* =========================================================================
+ * CONTRATO C ABI v2 - FASE 3 (A* Bidireccional, TSP Held-Karp/SA, Mochila)
+ * ========================================================================= */
+typedef struct {
+    int32_t item_id;
+    double  weight_kg;
+    double  value;
+} MotorCargoItem;
+
+typedef struct {
+    int32_t item_id;
+    double  fraction;       /* 1.0 en Mochila 0/1; (0.0, 1.0] en Mochila Fraccional */
+    double  used_weight_kg;
+    double  gained_value;
+} MotorCargoSelection;
+
+typedef struct {
+    int32_t  num_selected;
+    double   total_weight_kg;
+    double   total_value;
+    double   compute_time_us;
+    uint32_t algorithm_code; /* 1=0/1 DP, 2=Fraccional */
+} MotorKnapsackStats;
+
+/* mode: 0=Auto Fase 3 (A* Bidir + Held-Karp/SA), 1=Legacy (Dijkstra + Voraz), 2=A* + Voraz */
+FFI_EXPORT void motor_fijar_algoritmo_ruteo(void* ptr, int32_t mode);
+
+FFI_EXPORT int32_t motor_optimizar_carga_mochila(
+    void* ptr,
+    const MotorCargoItem* items,
+    int32_t num_items,
+    double capacity_kg,
+    bool fractional,
+    MotorCargoSelection* out_selected,
+    int32_t cap_selected,
+    MotorKnapsackStats* out_stats);
+
 #ifdef __cplusplus
 }
 #endif

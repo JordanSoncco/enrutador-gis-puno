@@ -385,6 +385,40 @@ class _PanelDemostracionState extends State<PanelDemostracion> {
                                 titulo: 'Carga Binaria Isolate',
                                 valor: '${widget.grafo.tiempoCargaIsolateMs.toStringAsFixed(1)} ms',
                               ),
+                            _buildMetricaChip(
+                              p: p,
+                              icono: Icons.auto_awesome_rounded,
+                              titulo: 'Algoritmo activo',
+                              valor: ruta.solverEtiqueta,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final op in const [
+                              (mode: 0, label: 'A* Bidir + Held-Karp/SA (F3)'),
+                              (mode: 1, label: 'Dijkstra + Voraz (F1)'),
+                            ])
+                              ChoiceChip(
+                                label: Text(
+                                  op.label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: widget.grafo.algoritmoRuteo == op.mode
+                                        ? Colors.white
+                                        : p.textoPrincipal,
+                                  ),
+                                ),
+                                selected: widget.grafo.algoritmoRuteo == op.mode,
+                                selectedColor: p.acentoPrimario,
+                                backgroundColor: p.fondoHoja,
+                                side: BorderSide(color: p.divisor),
+                                onSelected: (_) => widget.grafo.fijarAlgoritmoRuteo(op.mode),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 10),

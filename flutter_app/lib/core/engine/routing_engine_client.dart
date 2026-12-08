@@ -7,7 +7,10 @@ import 'routing_isolate.dart';
 export 'routing_isolate.dart'
     show
         CadastreAnalyzeOutput,
+        CargoItemInput,
+        CargoSelectionOutput,
         GraphStatsOutput,
+        KnapsackOutput,
         ProjectedRouteOutput,
         SearchBatchResult,
         SearchHit,
@@ -162,6 +165,41 @@ class RoutingEngineClient {
       tiempoTotalS: m['timeS'] as double,
       tiempoCalculoUs: m['us'] as double,
       nodosExpandidos: m['exp'] as int,
+      solverCode: (m['solverCode'] as int?) ?? 1,
+    );
+  }
+
+  Future<void> fijarAlgoritmoRuteo(int mode) =>
+      _isolate.call<void>('fijarAlgoritmo', {'mode': mode});
+
+  Future<KnapsackOutput> optimizarCargaMochila({
+    required List<CargoItemInput> items,
+    required double capacityKg,
+    required bool fractional,
+  }) async {
+    final m = (await _isolate.call<Map>('mochila', {
+      'items': items
+          .map((e) => <String, Object?>{'id': e.itemId, 'w': e.weightKg, 'v': e.value})
+          .toList(),
+      'cap': capacityKg,
+      'frac': fractional,
+    }))
+        .cast<String, Object?>();
+    final rawSel = (m['sel'] as List).cast<List>();
+    return KnapsackOutput(
+      fractional: m['frac'] as bool,
+      totalWeightKg: m['w'] as double,
+      totalValue: m['v'] as double,
+      computeTimeUs: m['us'] as double,
+      algorithmCode: m['alg'] as int,
+      selected: rawSel
+          .map((r) => CargoSelectionOutput(
+                itemId: r[0] as int,
+                fraction: r[1] as double,
+                usedWeightKg: r[2] as double,
+                gainedValue: r[3] as double,
+              ))
+          .toList(),
     );
   }
 

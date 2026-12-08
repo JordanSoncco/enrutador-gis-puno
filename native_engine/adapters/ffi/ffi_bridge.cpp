@@ -2,6 +2,7 @@
 #include "enrutador.hpp"
 #include "geojson_parser.hpp"
 #include "routing_core/cadastre_pipeline.hpp"
+#include "routing_core/knapsack_solver.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -573,6 +574,61 @@ int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
             out_json[copy_n] = '\0';
         }
         return len;
+    } catch (...) {
+        return 0;
+    }
+}
+
+void motor_fijar_algoritmo_ruteo(void* ptr, int32_t mode) {
+    if (!ptr) return;
+    try {
+        const std::uint8_t m = (mode >= 0 && mode <= 2)
+                                   ? static_cast<std::uint8_t>(mode)
+                                   : routing_core::ROUTING_MODE_AUTO_FASE3;
+        static_cast<EnrutadorUrbano*>(ptr)->core().fijarModoAlgoritmo(m);
+    } catch (...) {
+    }
+}
+
+int32_t motor_optimizar_carga_mochila(
+    void* ptr,
+    const MotorCargoItem* items,
+    int32_t num_items,
+    double capacity_kg,
+    bool fractional,
+    MotorCargoSelection* out_selected,
+    int32_t cap_selected,
+    MotorKnapsackStats* out_stats) {
+    (void)ptr;
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorKnapsackStats));
+    if (!items || num_items <= 0 || capacity_kg <= 0.0) return 0;
+    try {
+        std::vector<routing_core::CargoItem> carga;
+        carga.reserve(static_cast<std::size_t>(num_items));
+        for (int32_t i = 0; i < num_items; ++i) {
+            carga.push_back(routing_core::CargoItem{items[i].item_id, items[i].weight_kg, items[i].value});
+        }
+        const routing_core::KnapsackResult r = fractional
+                                                   ? routing_core::KnapsackSolver::solveFractional(carga, capacity_kg)
+                                                   : routing_core::KnapsackSolver::solve01(carga, capacity_kg);
+        const int32_t total = static_cast<int32_t>(r.selected.size());
+        if (out_selected && cap_selected > 0) {
+            const int32_t n = std::min(total, cap_selected);
+            for (int32_t i = 0; i < n; ++i) {
+                out_selected[i].item_id = r.selected[i].item_id;
+                out_selected[i].fraction = r.selected[i].fraction;
+                out_selected[i].used_weight_kg = r.selected[i].used_weight_kg;
+                out_selected[i].gained_value = r.selected[i].gained_value;
+            }
+        }
+        if (out_stats) {
+            out_stats->num_selected = total;
+            out_stats->total_weight_kg = r.total_weight_kg;
+            out_stats->total_value = r.total_value;
+            out_stats->compute_time_us = r.compute_time_us;
+            out_stats->algorithm_code = fractional ? 2u : 1u;
+        }
+        return total;
     } catch (...) {
         return 0;
     }

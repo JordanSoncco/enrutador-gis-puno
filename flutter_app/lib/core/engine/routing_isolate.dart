@@ -62,6 +62,7 @@ class ProjectedRouteOutput {
   final double tiempoTotalS;
   final double tiempoCalculoUs;
   final int nodosExpandidos;
+  final int solverCode;
 
   const ProjectedRouteOutput({
     required this.camino,
@@ -72,6 +73,51 @@ class ProjectedRouteOutput {
     required this.tiempoTotalS,
     required this.tiempoCalculoUs,
     required this.nodosExpandidos,
+    this.solverCode = 1,
+  });
+}
+
+class CargoItemInput {
+  final int itemId;
+  final double weightKg;
+  final double value;
+
+  const CargoItemInput({
+    required this.itemId,
+    required this.weightKg,
+    required this.value,
+  });
+}
+
+class CargoSelectionOutput {
+  final int itemId;
+  final double fraction;
+  final double usedWeightKg;
+  final double gainedValue;
+
+  const CargoSelectionOutput({
+    required this.itemId,
+    required this.fraction,
+    required this.usedWeightKg,
+    required this.gainedValue,
+  });
+}
+
+class KnapsackOutput {
+  final bool fractional;
+  final double totalWeightKg;
+  final double totalValue;
+  final double computeTimeUs;
+  final int algorithmCode;
+  final List<CargoSelectionOutput> selected;
+
+  const KnapsackOutput({
+    required this.fractional,
+    required this.totalWeightKg,
+    required this.totalValue,
+    required this.computeTimeUs,
+    required this.algorithmCode,
+    required this.selected,
   });
 }
 
@@ -582,6 +628,7 @@ class DirectNativeEngine {
         tiempoTotalS: st.totalTimeS,
         tiempoCalculoUs: st.computeTimeUs,
         nodosExpandidos: st.nodesExpanded,
+        solverCode: st.solverCode,
       );
     } finally {
       calloc.free(pOrigin);
@@ -648,6 +695,70 @@ class DirectNativeEngine {
       );
     } finally {
       calloc.free(p);
+    }
+  }
+
+  void fijarAlgoritmoRuteo(int mode) => raw.motorFijarAlgoritmoRuteo(_ptr, mode);
+
+  KnapsackOutput optimizarCargaMochila({
+    required List<CargoItemInput> items,
+    required double capacityKg,
+    required bool fractional,
+  }) {
+    if (items.isEmpty || capacityKg <= 0.0) {
+      return KnapsackOutput(
+        fractional: fractional,
+        totalWeightKg: 0.0,
+        totalValue: 0.0,
+        computeTimeUs: 0.0,
+        algorithmCode: fractional ? 2 : 1,
+        selected: const [],
+      );
+    }
+    final n = items.length;
+    final pItems = calloc<MotorCargoItem>(n);
+    final pSel = calloc<MotorCargoSelection>(n);
+    final pStats = calloc<MotorKnapsackStats>(1);
+    try {
+      for (int i = 0; i < n; i++) {
+        pItems[i]
+          ..itemId = items[i].itemId
+          ..weightKg = items[i].weightKg
+          ..value = items[i].value;
+      }
+      final cnt = raw.motorOptimizarCargaMochila(
+        _ptr,
+        pItems,
+        n,
+        capacityKg,
+        fractional,
+        pSel,
+        n,
+        pStats,
+      );
+      final k = cnt.clamp(0, n);
+      final sel = <CargoSelectionOutput>[];
+      for (int i = 0; i < k; i++) {
+        sel.add(CargoSelectionOutput(
+          itemId: pSel[i].itemId,
+          fraction: pSel[i].fraction,
+          usedWeightKg: pSel[i].usedWeightKg,
+          gainedValue: pSel[i].gainedValue,
+        ));
+      }
+      final st = pStats.ref;
+      return KnapsackOutput(
+        fractional: fractional,
+        totalWeightKg: st.totalWeightKg,
+        totalValue: st.totalValue,
+        computeTimeUs: st.computeTimeUs,
+        algorithmCode: st.algorithmCode,
+        selected: sel,
+      );
+    } finally {
+      calloc.free(pItems);
+      calloc.free(pSel);
+      calloc.free(pStats);
     }
   }
 
@@ -892,6 +1003,40 @@ class RoutingEngineIsolate {
                 'timeS': rr.tiempoTotalS,
                 'us': rr.tiempoCalculoUs,
                 'exp': rr.nodosExpandidos,
+                'solverCode': rr.solverCode,
+              },
+            ]);
+            break;
+          case 'fijarAlgoritmo':
+            engine.fijarAlgoritmoRuteo(args['mode'] as int);
+            hostPort.send(<Object?>[id, true, true]);
+            break;
+          case 'mochila':
+            final rawItems = (args['items'] as List).map((e) {
+              final m = (e as Map).cast<String, Object?>();
+              return CargoItemInput(
+                itemId: m['id'] as int,
+                weightKg: m['w'] as double,
+                value: m['v'] as double,
+              );
+            }).toList();
+            final ko = engine.optimizarCargaMochila(
+              items: rawItems,
+              capacityKg: args['cap'] as double,
+              fractional: args['frac'] as bool,
+            );
+            hostPort.send(<Object?>[
+              id,
+              true,
+              <String, Object?>{
+                'frac': ko.fractional,
+                'w': ko.totalWeightKg,
+                'v': ko.totalValue,
+                'us': ko.computeTimeUs,
+                'alg': ko.algorithmCode,
+                'sel': ko.selected
+                    .map((s) => <Object?>[s.itemId, s.fraction, s.usedWeightKg, s.gainedValue])
+                    .toList(),
               },
             ]);
             break;

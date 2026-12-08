@@ -91,7 +91,7 @@ Se conservan las funciones `motor_*` v1 (`motor_crear`, `motor_destruir`, `motor
 | 0 | Documentación SSOT v2.0, reglas, skills | Hecha |
 | 1 | `routing_core` CSR, PRV2+DEM, simdjson/UTM19S, STR R-Tree, FFI v2, Isolate | Hecha |
 | 2 | `maplibre` + `.pmtiles`, B+Tree + Bloom, retiro de `RedVialCompacta` | Hecha |
-| 3 | A\* bidireccional, TSP Held-Karp / SA+2-opt, Knapsack de carga | En curso |
+| 3 | A\* bidireccional, TSP Held-Karp / SA+2-opt, Knapsack de carga | Hecha |
 | 4 | MST, Bellman-Ford, Knapsack asfaltado, CCH y escala Perú, servidor opcional | Pendiente |
 
 ## 7. VERIFICACIÓN

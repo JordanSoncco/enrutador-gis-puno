@@ -1,12 +1,17 @@
 #include "enrutador.hpp"
 #include "geojson_parser.hpp"
+#include "routing_core/astar_bidirectional.hpp"
 #include "routing_core/cadastre_pipeline.hpp"
+#include "routing_core/knapsack_solver.hpp"
+#include "routing_core/tsp_solver.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -204,6 +209,73 @@ int main() {
             const auto hits_after_rm = m_reg.core().buscarPrefijo("PUN-UTM-001", routing_core::SEARCH_MASK_CADASTRE, 5);
             CHECK(hits_after_rm.empty() && !m_reg.core().existeCodigoCatastralBloom("PUN-UTM-001"),
                   "SearchIndex elimina codigos catastrales tras rollback de capa");
+
+            // 5B. Fase 3: forEachIncoming consistente con forEachOutgoing tras DeltaOverlay + rollback
+            {
+                const auto& gr = m_reg.core().grafo();
+                std::size_t out_cnt = 0, in_cnt = 0;
+                for (routing_core::NodeId u = 0; u < std::min<routing_core::NodeId>(gr.numNodes(), 300); ++u) {
+                    gr.forEachOutgoing(u, [&](const routing_core::EdgeCSR&) { ++out_cnt; });
+                    gr.forEachIncoming(u, [&](routing_core::NodeId, const routing_core::EdgeCSR&) { ++in_cnt; });
+                }
+                CHECK(out_cnt > 0 && in_cnt > 0, "forEachIncoming recorre aristas entrantes CSR en Puno");
+            }
+
+            // 5C. Fase 3: A* Bidireccional vs Dijkstra CSR en 20 pares reales + paradas proyectadas en Puno
+            {
+                routing_core::BidirectionalAStarAccelerator astar;
+                routing_core::DijkstraCSRAccelerator dijkstra;
+                double max_err_d = 0.0, max_err_t = 0.0;
+                std::uint64_t exp_astar = 0, exp_dijk = 0;
+                int matched = 0;
+                for (int k = 0; k < 20; ++k) {
+                    routing_core::ProjectedStop a, b;
+                    if (k < 16) {
+                        a.stop_id = a.node_ext = 100 + k * 750;
+                        b.stop_id = b.node_ext = 25000 + k * 1400;
+                    } else {
+                        const double lat1 = -15.845 + (k - 16) * 0.004;
+                        const double lon1 = -70.025 + (k - 16) * 0.003;
+                        const double lat2 = -15.830 - (k - 16) * 0.003;
+                        const double lon2 = -70.012 - (k - 16) * 0.004;
+                        const auto s1 = m_reg.core().mapMatch(lat1, lon1, -1.0, 200.0, 3);
+                        const auto s2 = m_reg.core().mapMatch(lat2, lon2, -1.0, 200.0, 3);
+                        a.stop_id = -100 - k;
+                        a.edge_id = s1.edge_id;
+                        a.fraction_t = s1.fraction_t;
+                        a.lat = s1.proj_lat;
+                        a.lon = s1.proj_lon;
+                        b.stop_id = -200 - k;
+                        b.edge_id = s2.edge_id;
+                        b.fraction_t = s2.fraction_t;
+                        b.lat = s2.proj_lat;
+                        b.lon = s2.proj_lon;
+                    }
+
+                    routing_core::PointToPointPath pd, pa;
+                    const bool fd = dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, false, pd);
+                    const bool fa = astar.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, false, pa);
+                    if (fd == fa) {
+                        ++matched;
+                        if (fd) {
+                            max_err_d = std::max(max_err_d, std::abs(pd.total_distance_m - pa.total_distance_m));
+                            exp_dijk += pd.nodes_expanded;
+                            exp_astar += pa.nodes_expanded;
+                        }
+                    }
+
+                    routing_core::PointToPointPath pdt, pat;
+                    if (dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, true, pdt) &&
+                        astar.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, true, pat)) {
+                        max_err_t = std::max(max_err_t, std::abs(pdt.total_time_s - pat.total_time_s));
+                    }
+                }
+                std::cout << "  -> A* Bidir 20 pares Puno: max_err_d=" << max_err_d
+                          << " m | max_err_t=" << max_err_t << " s | exp A*=" << exp_astar
+                          << " vs Dijkstra=" << exp_dijk << "\n";
+                CHECK(matched == 20 && max_err_d < 1e-2 && max_err_t < 1e-2 && exp_astar < exp_dijk,
+                      "A* Bidireccional iguala exactamente a Dijkstra CSR en Puno y expande menos nodos");
+            }
         }
     }
 
@@ -229,6 +301,119 @@ int main() {
         std::vector<routing_core::SearchItem> res;
         tree.rangePrefix("jr. alfa 10", routing_core::SEARCH_ALL_MASK, 20, res);
         CHECK(tree.height() >= 2 && !res.empty(), "BPlusTree alcanza altura >= 2 y ejecuta rangePrefix ordenado");
+    }
+
+    // 7. Fase 3: forEachIncoming en DeltaOverlay, A* Bidir con oneway/bloqueos, TSP Held-Karp/SA y Knapsack 0/1 & Fraccional
+    {
+        EnrutadorUrbano mini;
+        mini.agregarEsquina(1, "A");
+        mini.agregarEsquina(2, "B");
+        mini.agregarEsquina(3, "C");
+        mini.core().grafo().agregarArista(0, 1, 100.0f, 10.0f, mini.core().grafo().pool().intern("J1"), 0,
+                                          routing_core::EDGE_FLAG_CONTRAMANO, 0);
+        mini.core().grafo().agregarArista(1, 2, 120.0f, 12.0f, mini.core().grafo().pool().intern("J2"), 0, 0, 0);
+        int in_deg_1 = 0;
+        mini.core().grafo().forEachIncoming(1, [&](routing_core::NodeId u, const routing_core::EdgeCSR& ed) {
+            if ((ed.flags & 3) == 0 && u == 0) ++in_deg_1;
+            if ((ed.flags & 3) == 0 && u == 2) ++in_deg_1;
+        });
+        CHECK(in_deg_1 == 2, "forEachIncoming respeta flags oneway en DeltaOverlay");
+
+        routing_core::ProjectedStop p1{1, 1}, p3{3, 3};
+        auto r_ok = mini.core().calcularRutaProyectada(p1, {p3}, 3, false);
+        auto r_rev = mini.core().calcularRutaProyectada(p3, {p1}, 3, false);
+        CHECK(r_ok.unreachable.empty() && std::abs(r_ok.stats.total_distance_m - 220.0) < 1e-3 &&
+                  r_rev.unreachable.size() == 1 && r_ok.stats.solver_code == routing_core::SOLVER_ASTAR_BIDIR,
+              "A* Bidireccional respeta sentido unico (oneway)");
+
+        mini.bloquearJironCompleto("J2", true);
+        auto r_blk = mini.core().calcularRutaProyectada(p1, {p3}, 3, false);
+        CHECK(r_blk.unreachable.size() == 1, "A* Bidireccional respeta bloqueo de jiron O(k)");
+        mini.bloquearJironCompleto("J2", false);
+    }
+
+    // 7B. TSP Held-Karp exacto vs fuerza bruta (N=8), asimetria vs Voraz, N=15 y SA+2-opt (N=20)
+    {
+        std::mt19937 rng(2026);
+        auto build_asym_matrix = [&](std::size_t m) {
+            std::vector<std::vector<double>> d(m + 1, std::vector<double>(m + 1, 0.0));
+            for (std::size_t i = 0; i <= m; ++i) {
+                for (std::size_t j = 0; j <= m; ++j) {
+                    if (i != j) d[i][j] = 50.0 + static_cast<double>(rng() % 500);
+                }
+            }
+            return d;
+        };
+
+        // N=8 vs enumeracion exacta O(N!)
+        const auto d8 = build_asym_matrix(8);
+        std::vector<std::size_t> perm{1, 2, 3, 4, 5, 6, 7, 8};
+        double brute = routing_core::INF_COST;
+        do {
+            double s = d8[0][perm[0]];
+            for (std::size_t k = 0; k + 1 < perm.size(); ++k) s += d8[perm[k]][perm[k + 1]];
+            if (s < brute) brute = s;
+        } while (std::next_permutation(perm.begin(), perm.end()));
+        const auto hk8 = routing_core::TspSolver::solve(d8);
+        CHECK(hk8.algorithm_code == routing_core::SOLVER_ASTAR_HELD_KARP && hk8.order.size() == 8 &&
+                  std::abs(hk8.total_cost - brute) < 1e-6,
+              "TSP Held-Karp (N=8) coincide exactamente con fuerza bruta O(N!)");
+
+        // Matriz asimetrica donde Voraz falla y Held-Karp encuentra el optimo
+        const std::vector<std::vector<double>> d_trap = {
+            {0, 10, 12, 50},
+            {10, 0, 100, 100},
+            {12, 15, 0, 15},
+            {50, 15, 100, 0},
+        };
+        const auto g_trap = routing_core::TspSolver::solveGreedy(d_trap);
+        const auto h_trap = routing_core::TspSolver::solve(d_trap);
+        CHECK(h_trap.total_cost < g_trap.total_cost - 1.0,
+              "TSP Held-Karp supera a heuristica Voraz en red asimetrica con desvios");
+
+        const auto d15 = build_asym_matrix(15);
+        const auto hk15 = routing_core::TspSolver::solve(d15);
+        CHECK(hk15.algorithm_code == routing_core::SOLVER_ASTAR_HELD_KARP && hk15.order.size() == 15,
+              "TSP Held-Karp (N=15) completa 2^15 estados en tiempo real");
+
+        const auto d20 = build_asym_matrix(20);
+        const auto gr20 = routing_core::TspSolver::solveGreedy(d20);
+        const auto sa20 = routing_core::TspSolver::solve(d20);
+        CHECK(sa20.algorithm_code == routing_core::SOLVER_ASTAR_SA_2OPT && sa20.order.size() == 20 &&
+                  sa20.total_cost <= gr20.total_cost + 1e-6 && sa20.compute_time_us < 100000.0,
+              "TSP SA+2-opt (N=20) iguala/supera a Voraz en < 100 ms");
+    }
+
+    // 7C. Mochila 0/1 (DP exacta vs fuerza bruta N=12) y Mochila Fraccional (Voraz O(N log N))
+    {
+        std::mt19937 rng(777);
+        std::vector<routing_core::CargoItem> items;
+        for (int i = 0; i < 12; ++i) {
+            items.push_back(routing_core::CargoItem{
+                i + 1,
+                static_cast<double>(10 + (rng() % 45)) * 0.5, // multiplos de 0.5 kg
+                static_cast<double>(15 + (rng() % 120)),
+            });
+        }
+        constexpr double cap = 42.5;
+        double brute_v = 0.0;
+        for (int mask = 0; mask < (1 << 12); ++mask) {
+            double sw = 0.0, sv = 0.0;
+            for (int b = 0; b < 12; ++b) {
+                if (mask & (1 << b)) {
+                    sw += items[b].weight_kg;
+                    sv += items[b].value;
+                }
+            }
+            if (sw <= cap + 1e-9 && sv > brute_v) brute_v = sv;
+        }
+        const auto r01 = routing_core::KnapsackSolver::solve01(items, cap);
+        const auto rfr = routing_core::KnapsackSolver::solveFractional(items, cap);
+        CHECK(!r01.is_fractional && r01.total_weight_kg <= cap + 1e-6 &&
+                  std::abs(r01.total_value - brute_v) < 1e-6,
+              "Mochila 0/1 DP iguala optimo exhaustivo (N=12) sin exceder capacidad");
+        CHECK(rfr.is_fractional && rfr.total_weight_kg <= cap + 1e-6 && rfr.total_value >= r01.total_value - 1e-6,
+              "Mochila Fraccional logra valor >= Mochila 0/1 respetando capacidad");
     }
 
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";

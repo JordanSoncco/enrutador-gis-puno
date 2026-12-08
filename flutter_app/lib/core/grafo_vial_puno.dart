@@ -155,6 +155,7 @@ class GrafoVialPuno extends ChangeNotifier {
   int _contadorCallesNuevas = 1;
   bool _cargandoRed = true;
   int _nodosEvaluadosUltimaRuta = 0;
+  int _algoritmoRuteo = 0; // 0=Auto Fase 3 (A*+Held-Karp/SA), 1=Legacy Dijkstra+Voraz, 2=A*+Voraz
   bool _motorInicializado = false;
   Set<int> _virtualesSincronizados = {};
   bool _persistenciaHabilitada = false;
@@ -211,6 +212,7 @@ class GrafoVialPuno extends ChangeNotifier {
     return _bindings.modoMotor;
   }
   int get nodosEvaluadosUltimaRuta => _nodosEvaluadosUltimaRuta;
+  int get algoritmoRuteo => _algoritmoRuteo;
   int get contadorCallesNuevas => _contadorCallesNuevas;
   int get versionCatastroLocal => _versionCatastroLocal;
   int get versionCatastroRemota => _versionCatastroRemota;
@@ -321,6 +323,9 @@ class GrafoVialPuno extends ChangeNotifier {
       _usarIsolate = true;
       await _isolateClient.reiniciar();
       await _isolateClient.fijarModo(_modoTransporte.mascaraMotor);
+      if (_algoritmoRuteo != 0) {
+        await _isolateClient.fijarAlgoritmoRuteo(_algoritmoRuteo);
+      }
     } on NativeEngineLoadException catch (e) {
       if (_disposed) return;
       _usarIsolate = false;
@@ -857,6 +862,7 @@ class GrafoVialPuno extends ChangeNotifier {
       puntosPolilinea: out.polilinea,
       instrucciones: instrucciones,
       tiempoCalculoMs: out.tiempoCalculoUs / 1000.0,
+      solverCode: out.solverCode,
     );
     _nodosEvaluadosUltimaRuta = out.nodosExpandidos;
     _ultimoCalculoUs = out.tiempoCalculoUs;
@@ -1209,6 +1215,61 @@ class GrafoVialPuno extends ChangeNotifier {
   void limpiarRuta() {
     _entregasSeleccionadas.clear();
     sincronizarMotor();
+  }
+
+  Future<void> fijarAlgoritmoRuteo(int mode) async {
+    if (_algoritmoRuteo == mode) return;
+    _algoritmoRuteo = mode;
+    if (_usarIsolate && _isolateClient.estaIniciado) {
+      await _isolateClient.fijarAlgoritmoRuteo(mode);
+    }
+    recalcularRuta();
+  }
+
+  Future<KnapsackOutput> optimizarCargaMochila({
+    required List<CargoItemInput> items,
+    required double capacityKg,
+    required bool fractional,
+  }) async {
+    if (_usarIsolate && _isolateClient.estaIniciado) {
+      return _isolateClient.optimizarCargaMochila(
+        items: items,
+        capacityKg: capacityKg,
+        fractional: fractional,
+      );
+    }
+    return KnapsackOutput(
+      fractional: fractional,
+      totalWeightKg: 0.0,
+      totalValue: 0.0,
+      computeTimeUs: 0.0,
+      algorithmCode: fractional ? 2 : 1,
+      selected: const [],
+    );
+  }
+
+  void aplicarEntregasSeleccionadas(List<int> idsMantener) {
+    final validos = idsMantener.where((id) => id != _origenSeleccionado).toList();
+    _entregasSeleccionadas
+      ..clear()
+      ..addAll(validos);
+    sincronizarMotor();
+  }
+
+  void cargarPresetCargaOchoParadas() {
+    cargarPresetPorCoordenadas(
+      (const LatLng(-15.8256, -70.0179), 'Puerta Principal UNAP'),
+      const [
+        (LatLng(-15.8330, -70.0199), 'Óvalo Dante Nava'),
+        (LatLng(-15.8385, -70.0219), 'Parque Pino'),
+        (LatLng(-15.8407, -70.0205), 'Mercado Central Puno'),
+        (LatLng(-15.8422, -70.0235), 'Plaza de Armas Puno'),
+        (LatLng(-15.8451, -70.0172), 'Estadio Enrique Torres Belón'),
+        (LatLng(-15.8482, -70.0124), 'Terminal Terrestre Puno'),
+        (LatLng(-15.8358, -70.0128), 'Bahía Costanera Puno'),
+        (LatLng(-15.8414, -70.0274), 'Mirador Huajsapata'),
+      ],
+    );
   }
 
   void cargarPreset(int origen, List<int> entregas) {

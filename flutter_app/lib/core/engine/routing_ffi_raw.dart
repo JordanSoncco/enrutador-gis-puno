@@ -147,6 +147,39 @@ final class MotorSearchStats extends ffi.Struct {
   external int bplusHeight;
 }
 
+final class MotorCargoItem extends ffi.Struct {
+  @ffi.Int32()
+  external int itemId;
+  @ffi.Double()
+  external double weightKg;
+  @ffi.Double()
+  external double value;
+}
+
+final class MotorCargoSelection extends ffi.Struct {
+  @ffi.Int32()
+  external int itemId;
+  @ffi.Double()
+  external double fraction;
+  @ffi.Double()
+  external double usedWeightKg;
+  @ffi.Double()
+  external double gainedValue;
+}
+
+final class MotorKnapsackStats extends ffi.Struct {
+  @ffi.Int32()
+  external int numSelected;
+  @ffi.Double()
+  external double totalWeightKg;
+  @ffi.Double()
+  external double totalValue;
+  @ffi.Double()
+  external double computeTimeUs;
+  @ffi.Uint32()
+  external int algorithmCode;
+}
+
 String decodeFixedCString(ffi.Array<ffi.Uint8> arr, int maxLen) {
   final bytes = <int>[];
   for (int i = 0; i < maxLen; i++) {
@@ -403,6 +436,30 @@ typedef MotorExportarGeoJsonCapaDart = int Function(
   int,
 );
 
+typedef _MotorFijarAlgoritmoRuteoC = ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Int32);
+typedef MotorFijarAlgoritmoRuteoDart = void Function(ffi.Pointer<ffi.Void>, int);
+
+typedef _MotorOptimizarCargaMochilaC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorCargoItem>,
+  ffi.Int32,
+  ffi.Double,
+  ffi.Bool,
+  ffi.Pointer<MotorCargoSelection>,
+  ffi.Int32,
+  ffi.Pointer<MotorKnapsackStats>,
+);
+typedef MotorOptimizarCargaMochilaDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorCargoItem>,
+  int,
+  double,
+  bool,
+  ffi.Pointer<MotorCargoSelection>,
+  int,
+  ffi.Pointer<MotorKnapsackStats>,
+);
+
 /// Bindings puros C ABI v1+v2 sin estado Mock silencioso.
 class RoutingFfiRaw {
   final ffi.DynamicLibrary dylib;
@@ -436,6 +493,10 @@ class RoutingFfiRaw {
   late final MotorCentroJironDart motorCentroJiron;
   late final MotorObtenerCoordNodoDart motorObtenerCoordNodo;
   late final MotorExportarGeoJsonCapaDart motorExportarGeoJsonCapa;
+
+  // v2 Fase 3
+  late final MotorFijarAlgoritmoRuteoDart motorFijarAlgoritmoRuteo;
+  late final MotorOptimizarCargaMochilaDart motorOptimizarCargaMochila;
 
   RoutingFfiRaw._(this.dylib) {
     motorCrear = dylib.lookupFunction<_MotorCrearC, MotorCrearDart>('motor_crear');
@@ -500,6 +561,12 @@ class RoutingFfiRaw {
     motorExportarGeoJsonCapa = dylib
         .lookupFunction<_MotorExportarGeoJsonCapaC, MotorExportarGeoJsonCapaDart>(
             'motor_exportar_geojson_capa');
+    motorFijarAlgoritmoRuteo = dylib
+        .lookupFunction<_MotorFijarAlgoritmoRuteoC, MotorFijarAlgoritmoRuteoDart>(
+            'motor_fijar_algoritmo_ruteo');
+    motorOptimizarCargaMochila = dylib
+        .lookupFunction<_MotorOptimizarCargaMochilaC, MotorOptimizarCargaMochilaDart>(
+            'motor_optimizar_carga_mochila');
   }
 
   static String? resolverRutaArchivo(String rutaRelativa) {

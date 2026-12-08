@@ -83,6 +83,22 @@ struct SearchContext {
     }
 };
 
+// Camino reconstruido punto-a-punto (esquina exacta o parada proyectada sobre arista).
+struct PointToPointPath {
+    bool found = false;
+    double total_cost = INF_COST;
+    double total_distance_m = 0.0;
+    double total_time_s = 0.0;
+    bool same_edge_direct = false;
+    NodeId start_node = INVALID_NODE;
+    NodeId exit_node = INVALID_NODE;
+    EdgeId target_entry_edge = INVALID_EDGE;
+    std::vector<NodeId> nodes;
+    std::vector<EdgeId> edges;
+    std::uint32_t nodes_expanded = 0;
+    std::uint8_t solver_code = SOLVER_DIJKSTRA_CSR;
+};
+
 class IAceleradorRuteo {
 public:
     virtual ~IAceleradorRuteo() = default;
@@ -97,6 +113,14 @@ public:
         std::vector<double>& out_costs,
         std::vector<NodeId>& out_target_exit_node,
         std::vector<EdgeId>& out_target_entry_edge) const = 0;
+
+    virtual bool shortestPathOneToOne(
+        const GrafoVialCSR& g,
+        const ProjectedStop& origin,
+        const ProjectedStop& target,
+        std::uint8_t mode_mask,
+        bool optimize_time,
+        PointToPointPath& out_path) const = 0;
 
     virtual void onGraphWeightsChanged(const GrafoVialCSR&) {}
 };
@@ -113,6 +137,17 @@ public:
         std::vector<double>& out_costs,
         std::vector<NodeId>& out_target_exit_node,
         std::vector<EdgeId>& out_target_entry_edge) const override;
+
+    bool shortestPathOneToOne(
+        const GrafoVialCSR& g,
+        const ProjectedStop& origin,
+        const ProjectedStop& target,
+        std::uint8_t mode_mask,
+        bool optimize_time,
+        PointToPointPath& out_path) const override;
+
+private:
+    mutable SearchContext p2p_ctx_;
 };
 
 class RoutingEngine {
@@ -126,6 +161,8 @@ public:
 
     void fijarMascaraModo(std::uint8_t m) { mode_mask_ = m; }
     std::uint8_t mascaraModo() const { return mode_mask_; }
+    void fijarModoAlgoritmo(std::uint8_t mode) { routing_mode_ = mode; }
+    std::uint8_t modoAlgoritmo() const { return routing_mode_; }
 
     bool cargarBinario(const std::string& ruta);
     bool cargarTxt(const std::string& ruta);
@@ -169,8 +206,10 @@ private:
     SearchIndex search_index_;
     std::uint64_t search_version_ = ~0ULL;
     SearchContext ctx_;
+    DijkstraCSRAccelerator dijkstra_accel_;
     std::unique_ptr<IAceleradorRuteo> accel_;
     std::uint8_t mode_mask_ = 0;
+    std::uint8_t routing_mode_ = ROUTING_MODE_AUTO_FASE3;
     std::unordered_map<std::string, std::uint32_t> layer_ids_;
     std::uint32_t next_layer_id_ = 10;
 };

@@ -147,6 +147,25 @@ public:
         }
     }
 
+    // ---- recorrido de aristas entrantes u -> v (CSR entrante + delta) ----
+    template <class Fn>
+    void forEachIncoming(NodeId v, Fn&& fn) const {
+        if (v < base_nodes_) {
+            const std::uint32_t b = head_in_[v], e = head_in_[v + 1];
+            for (std::uint32_t i = b; i < e; ++i) {
+                const EdgeCSR& ed = edges_out_[edges_in_ref_[i]];
+                if ((edge_replaced_bits_[ed.base_edge_id >> 6] >> (ed.base_edge_id & 63)) & 1ull) continue;
+                const NodeId u =
+                    (base_u_[ed.base_edge_id] == v) ? base_v_[ed.base_edge_id] : base_u_[ed.base_edge_id];
+                fn(u, ed);
+            }
+        }
+        const std::uint32_t s = delta_in_slot_[v];
+        if (s != INVALID_NODE) {
+            for (const EdgeCSR& ed : delta_in_adj_[s]) fn(ed.target, ed);
+        }
+    }
+
     // ---- recorrido de aristas utilizables (indices espaciales) ----
     template <class Fn>
     void forEachUsableEdge(Fn&& fn) const {
@@ -227,6 +246,8 @@ private:
     std::vector<DeltaEdge> delta_edges_;
     std::vector<std::uint32_t> delta_slot_;                    // por nodo -> indice en delta_adj_
     std::vector<std::vector<EdgeCSR>> delta_adj_;
+    std::vector<std::uint32_t> delta_in_slot_;                 // por nodo -> indice en delta_in_adj_
+    std::vector<std::vector<EdgeCSR>> delta_in_adj_;
     std::unordered_map<std::uint32_t, Ledger> layers_;
     std::uint64_t delta_version_ = 0;
 };
