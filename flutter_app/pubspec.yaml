@@ -1,0 +1,37 @@
+name: flutter_app
+description: "Motor de Enrutamiento Logistico Offline - Puno"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  maplibre: ^0.4.1
+  latlong2: ^0.10.1
+  ffi: ^2.2.0
+  path_provider: ^2.1.6
+  file_picker: ^8.1.2
+  geolocator: ^14.0.2
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/data/puno_region_v2.prv2
+    - assets/data/puno_base.pmtiles
+    - assets/styles/puno_vector_dark.json
+    - assets/styles/puno_vector_light.json
+    - assets/data/catastro_puno.geojson
+    - assets/data/sample_puno_mini.geojson
+    - assets/data/mapa.txt

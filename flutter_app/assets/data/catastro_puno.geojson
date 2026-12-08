@@ -1,0 +1,81 @@
+{
+  "type": "FeatureCollection",
+  "name": "catastro_puno",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Jr. Los Chancas (Catastro Alto Puno)",
+        "COD_CAT": "PUN-AP-001",
+        "catastro": 1
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-70.031954, -15.816102],
+          [-70.029454, -15.813902]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Psje. Mirador del Titicaca (Catastro)",
+        "COD_CAT": "PUN-AP-002",
+        "catastro": 1
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-70.029454, -15.813902],
+          [-70.030954, -15.812302]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Av. Los Ingenieros (Catastro Salcedo)",
+        "COD_CAT": "PUN-SA-001",
+        "catastro": 1
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-70.002751, -15.86882],
+          [-70.000551, -15.87082]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Jr. Las Kantutas (Catastro Jayllihuaya)",
+        "COD_CAT": "PUN-JA-001",
+        "catastro": 1
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-70.012828, -15.861897],
+          [-70.010028, -15.863697]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Vía Conectora Jayllihuaya - Salcedo",
+        "COD_CAT": "PUN-JS-001",
+        "catastro": 1
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-70.010028, -15.863697],
+          [-70.002751, -15.86882]
+        ]
+      }
+    }
+  ]
+}

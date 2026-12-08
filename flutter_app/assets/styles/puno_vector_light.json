@@ -1,0 +1,167 @@
+{
+  "version": 8,
+  "name": "Puno Vectorial Claro (Protomaps v4)",
+  "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "protomaps": {
+      "type": "vector",
+      "url": "__PMTILES_URL__"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#F1F5F9"
+      }
+    },
+    {
+      "id": "earth",
+      "type": "fill",
+      "source": "protomaps",
+      "source-layer": "earth",
+      "paint": {
+        "fill-color": "#F8FAFC"
+      }
+    },
+    {
+      "id": "landuse_park",
+      "type": "fill",
+      "source": "protomaps",
+      "source-layer": "landuse",
+      "filter": ["in", ["get", "kind"], ["literal", ["park", "nature_reserve", "forest", "wood", "grass", "meadow", "farmland"]]],
+      "paint": {
+        "fill-color": "#DCFCE7",
+        "fill-opacity": 0.75
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "protomaps",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#93C5FD"
+      }
+    },
+    {
+      "id": "water_line",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "water",
+      "filter": ["==", ["geometry-type"], "LineString"],
+      "paint": {
+        "line-color": "#60A5FA",
+        "line-width": 1.2
+      }
+    },
+    {
+      "id": "buildings",
+      "type": "fill",
+      "source": "protomaps",
+      "source-layer": "buildings",
+      "minzoom": 13,
+      "paint": {
+        "fill-color": "#E2E8F0",
+        "fill-outline-color": "#CBD5E1",
+        "fill-opacity": 0.9
+      }
+    },
+    {
+      "id": "boundaries",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "boundaries",
+      "paint": {
+        "line-color": "#94A3B8",
+        "line-width": 1.0,
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "osm_road_path",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 13,
+      "filter": ["==", ["get", "kind"], "path"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#CBD5E1",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 17, 2.2],
+        "line-dasharray": [2, 2]
+      }
+    },
+    {
+      "id": "osm_road_rail",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 10,
+      "filter": ["==", ["get", "kind"], "rail"],
+      "paint": {
+        "line-color": "#94A3B8",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 16, 2.0],
+        "line-dasharray": [4, 3]
+      }
+    },
+    {
+      "id": "osm_road_minor",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": ["==", ["get", "kind"], "minor_road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#FFFFFF",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.0, 15, 3.6, 18, 8.0]
+      }
+    },
+    {
+      "id": "osm_road_major",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 8,
+      "filter": ["==", ["get", "kind"], "major_road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#FDE68A",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.2, 14, 4.4, 18, 10.5]
+      }
+    },
+    {
+      "id": "osm_road_highway",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 6,
+      "filter": ["==", ["get", "kind"], "highway"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#F59E0B",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 12, 3.4, 16, 8.0]
+      }
+    },
+    {
+      "id": "places_label",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "places",
+      "minzoom": 7,
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 7, 10, 14, 14],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#1E293B",
+        "text-halo-color": "#F8FAFC",
+        "text-halo-width": 1.6
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "nodos": 58409,
+  "aristas": 83035,
+  "aristas_dirigidas": 166070,
+  "puntos_geom": 496707,
+  "nombres": 6027,
+  "poi": 841,
+  "bytes": 11774160,
+  "elev_min_m": 332,
+  "elev_max_m": 5230,
+  "dem_tiles_descargados": 24,
+  "dem_tiles_cacheados": 0,
+  "dem_tiles_fallidos": [],
+  "segundos": 60.42
+}

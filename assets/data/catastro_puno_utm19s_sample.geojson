@@ -1,0 +1,40 @@
+{
+  "type": "FeatureCollection",
+  "name": "catastro_puno_utm19s_sample",
+  "crs": {
+    "type": "name",
+    "properties": { "name": "EPSG:32719" }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Jr. Habilitacion Norte (UTM 19S)",
+        "COD_CAT": "PUN-UTM-001",
+        "SENTIDO": "no"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [389680.0, 8251150.0],
+          [389950.0, 8251380.0]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "NOM_VIA": "Psje. Transversal UTM",
+        "COD_CAT": "PUN-UTM-002",
+        "SENTIDO": "yes"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [389720.0, 8251350.0],
+          [389920.0, 8251180.0]
+        ]
+      }
+    }
+  ]
+}

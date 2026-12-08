@@ -1,0 +1,273 @@
+import 'dart:convert';
+import 'dart:ui' show Color;
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:latlong2/latlong.dart';
+
+import '../core/gestor_mapa_offline.dart';
+import '../models/esquina_node.dart';
+
+/// Constructor puro de estilos vectoriales Protomaps v4, filtros de supresión OSM
+/// (sin líneas fantasma ni duplicadas) y capas GeoJSON para GPU MapLibre.
+class MapStyleBuilder {
+  static const String assetDarkStyle = 'assets/styles/puno_vector_dark.json';
+  static const String assetLightStyle = 'assets/styles/puno_vector_light.json';
+
+  static const List<String> capasOsmUrbanasASuprimir = [
+    'osm_road_path',
+    'osm_road_minor',
+    'osm_road_major',
+  ];
+
+  static const String vacioFeatureCollectionJson =
+      '{"type":"FeatureCollection","features":[]}';
+
+  /// Convierte una ruta local a `pmtiles://file:///...` compatible con MapLibre Native en Windows y Android.
+  static String construirUrlPmtiles(String rutaLocal) {
+    final normalizada = rutaLocal.replaceAll('\\', '/');
+    if (normalizada.startsWith('pmtiles://')) return normalizada;
+    if (normalizada.startsWith('/')) {
+      return 'pmtiles://file://$normalizada';
+    }
+    return 'pmtiles://file:///$normalizada';
+  }
+
+  /// Carga y resuelve el documento JSON de estilo MapLibre según tema oscuro/claro.
+  static Future<String> cargarEstiloJson({
+    required bool esOscuro,
+    String? rutaPmtilesLocal,
+  }) async {
+    final asset = esOscuro ? assetDarkStyle : assetLightStyle;
+    String raw = '';
+    for (final prefijo in ['', '../']) {
+      try {
+        raw = await rootBundle.loadString('$prefijo$asset');
+        if (raw.isNotEmpty) break;
+      } catch (_) {}
+    }
+    if (raw.isEmpty) {
+      raw = jsonEncode({
+        'version': 8,
+        'name': esOscuro ? 'Fallback Dark' : 'Fallback Light',
+        'sources': {
+          'protomaps': {'type': 'vector', 'url': '__PMTILES_URL__'},
+        },
+        'layers': [
+          {
+            'id': 'background',
+            'type': 'background',
+            'paint': {'background-color': esOscuro ? '#14181F' : '#F1F5F9'},
+          },
+        ],
+      });
+    }
+
+    final rutaPmtiles =
+        rutaPmtilesLocal ?? await GestorMapaOffline.instance.asegurarPmtilesBase();
+    final url = rutaPmtiles != null && rutaPmtiles.isNotEmpty
+        ? construirUrlPmtiles(rutaPmtiles)
+        : 'https://build.protomaps.com/20261208.pmtiles';
+    return raw.replaceAll('__PMTILES_URL__', url);
+  }
+
+  /// Construye la expresión MapLibre Style Spec `["all", ["==", ["get", "kind"], kind], ["!", ["within", polygon]]]`
+  /// para apagar calles OSM desactualizadas dentro del polígono de catastro municipal.
+  static List<Object?> construirFiltroSupresionOsm(
+    String kind,
+    Map<String, Object?>? mascaraPolygon,
+  ) {
+    final base = <Object?>[
+      '==',
+      <Object?>['get', 'kind'],
+      kind,
+    ];
+    if (mascaraPolygon == null || mascaraPolygon['type'] != 'Polygon') {
+      return base;
+    }
+    return <Object?>[
+      'all',
+      base,
+      <Object?>[
+        '!',
+        <Object?>['within', mascaraPolygon],
+      ],
+    ];
+  }
+
+  static String? kindParaCapaOsm(String layerId) {
+    switch (layerId) {
+      case 'osm_road_path':
+        return 'path';
+      case 'osm_road_minor':
+        return 'minor_road';
+      case 'osm_road_major':
+        return 'major_road';
+      default:
+        return null;
+    }
+  }
+
+  /// Construye FeatureCollection GeoJSON de la ruta activa y vista previa de dibujo/hover.
+  static Map<String, Object?> construirRutaGeoJson(List<LatLng> puntos) {
+    if (puntos.length < 2) {
+      return {'type': 'FeatureCollection', 'features': <Object?>[]};
+    }
+    return {
+      'type': 'FeatureCollection',
+      'features': [
+        {
+          'type': 'Feature',
+          'properties': {'kind': 'active_route'},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              for (final p in puntos) [p.longitude, p.latitude],
+            ],
+          },
+        },
+      ],
+    };
+  }
+
+  static Map<String, Object?> construirPreviewGeoJson({
+    List<LatLng>? trazoDibujo,
+    List<LatLng>? calleHover,
+  }) {
+    final features = <Map<String, Object?>>[];
+    if (calleHover != null && calleHover.length >= 2) {
+      features.add({
+        'type': 'Feature',
+        'properties': {'kind': 'hover'},
+        'geometry': {
+          'type': 'LineString',
+          'coordinates': [
+            for (final p in calleHover) [p.longitude, p.latitude],
+          ],
+        },
+      });
+    }
+    if (trazoDibujo != null && trazoDibujo.length >= 2) {
+      features.add({
+        'type': 'Feature',
+        'properties': {'kind': 'draft'},
+        'geometry': {
+          'type': 'LineString',
+          'coordinates': [
+            for (final p in trazoDibujo) [p.longitude, p.latitude],
+          ],
+        },
+      });
+    }
+    return {'type': 'FeatureCollection', 'features': features};
+  }
+
+  /// Construye FeatureCollection GeoJSON unificado de marcadores GPU (GPS, origen, entregas, ancla, bloqueos).
+  static Map<String, Object?> construirMarcadoresGeoJson({
+    required Map<int, EsquinaNode> esquinas,
+    required int? origenSeleccionado,
+    required List<int> entregasSeleccionadas,
+    required List<int> ordenEntregas,
+    required List<int> inalcanzables,
+    required Set<int> esquinasBloqueadas,
+    LatLng? ubicacionGps,
+    LatLng? anclaNuevaCalle,
+  }) {
+    final features = <Map<String, Object?>>[];
+
+    void addPoint({
+      required LatLng pt,
+      required String kind,
+      required String label,
+      required Color color,
+      required double radius,
+      int? nodeId,
+    }) {
+      final hex = '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+      features.add({
+        'type': 'Feature',
+        'properties': {
+          'kind': kind,
+          'label': label,
+          'color': hex,
+          'radius': radius,
+          'node_id': ?nodeId,
+        },
+        'geometry': {
+          'type': 'Point',
+          'coordinates': [pt.longitude, pt.latitude],
+        },
+      });
+    }
+
+    if (ubicacionGps != null) {
+      addPoint(
+        pt: ubicacionGps,
+        kind: 'gps',
+        label: '',
+        color: const Color(0xFF2E7DF6),
+        radius: 8.5,
+      );
+    }
+
+    for (final idBloq in esquinasBloqueadas) {
+      final esq = esquinas[idBloq];
+      if (esq != null) {
+        addPoint(
+          pt: esq.posicion,
+          kind: 'blocked_corner',
+          label: 'X',
+          color: const Color(0xFFFF1744),
+          radius: 9.0,
+          nodeId: idBloq,
+        );
+      }
+    }
+
+    if (anclaNuevaCalle != null) {
+      addPoint(
+        pt: anclaNuevaCalle,
+        kind: 'draft_anchor',
+        label: '+',
+        color: const Color(0xFF9333EA),
+        radius: 9.0,
+      );
+    }
+
+    if (origenSeleccionado != null) {
+      final orig = esquinas[origenSeleccionado];
+      if (orig != null) {
+        addPoint(
+          pt: orig.posicion,
+          kind: 'origin',
+          label: 'O',
+          color: const Color(0xFF2E7DF6),
+          radius: 12.0,
+          nodeId: origenSeleccionado,
+        );
+      }
+    }
+
+    for (int i = 0; i < entregasSeleccionadas.length; i++) {
+      final id = entregasSeleccionadas[i];
+      final esq = esquinas[id];
+      if (esq == null) continue;
+      final ordenVisita = ordenEntregas.indexOf(id);
+      final inalc = inalcanzables.contains(id);
+      final numOrden = ordenVisita >= 0 ? ordenVisita + 1 : i + 1;
+      final esMetaFinal = !inalc &&
+          (ordenEntregas.isNotEmpty
+              ? id == ordenEntregas.last
+              : i == entregasSeleccionadas.length - 1);
+      addPoint(
+        pt: esq.posicion,
+        kind: inalc ? 'unreachable' : 'delivery',
+        label: inalc ? '!' : (esMetaFinal ? 'F' : '$numOrden'),
+        color: inalc ? const Color(0xFFFF1744) : const Color(0xFF059669),
+        radius: 11.5,
+        nodeId: id,
+      );
+    }
+
+    return {'type': 'FeatureCollection', 'features': features};
+  }
+}

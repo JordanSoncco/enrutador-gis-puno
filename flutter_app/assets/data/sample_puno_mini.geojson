@@ -1,0 +1,23 @@
+{
+  "type": "FeatureCollection",
+  "name": "sample_puno_mini",
+  "features": [
+    { "type": "Feature", "properties": { "id": 1, "nombre": "Puerta Principal UNAP" }, "geometry": { "type": "Point", "coordinates": [-70.0163, -15.8242] } },
+    { "type": "Feature", "properties": { "id": 2, "nombre": "Ovalo Dante Nava" }, "geometry": { "type": "Point", "coordinates": [-70.0195, -15.8295] } },
+    { "type": "Feature", "properties": { "id": 3, "nombre": "Cruce Av El Sol y La Torre" }, "geometry": { "type": "Point", "coordinates": [-70.0219, -15.8340] } },
+    { "type": "Feature", "properties": { "id": 4, "nombre": "Parque Pino" }, "geometry": { "type": "Point", "coordinates": [-70.0249, -15.8375] } },
+    { "type": "Feature", "properties": { "id": 5, "nombre": "Mercado Central" }, "geometry": { "type": "Point", "coordinates": [-70.0232, -15.8398] } },
+    { "type": "Feature", "properties": { "id": 6, "nombre": "Terminal Terrestre" }, "geometry": { "type": "Point", "coordinates": [-70.0168, -15.8465] } },
+    { "type": "Feature", "properties": { "id": 7, "nombre": "Av Costanera Lago" }, "geometry": { "type": "Point", "coordinates": [-70.0145, -15.8350] } },
+    { "type": "Feature", "properties": { "id": 8, "nombre": "Hospital Regional MNB" }, "geometry": { "type": "Point", "coordinates": [-70.0265, -15.8402] } },
+    { "type": "Feature", "properties": { "origen": 1, "destino": 2, "jiron": "Av. Floral" }, "geometry": { "type": "LineString", "coordinates": [[-70.0163, -15.8242], [-70.0195, -15.8295]] } },
+    { "type": "Feature", "properties": { "origen": 2, "destino": 3, "jiron": "Av. El Sol" }, "geometry": { "type": "LineString", "coordinates": [[-70.0195, -15.8295], [-70.0219, -15.8340]] } },
+    { "type": "Feature", "properties": { "origen": 3, "destino": 4, "jiron": "Jr. Lima" }, "geometry": { "type": "LineString", "coordinates": [[-70.0219, -15.8340], [-70.0249, -15.8375]] } },
+    { "type": "Feature", "properties": { "origen": 4, "destino": 8, "jiron": "Av. El Sol" }, "geometry": { "type": "LineString", "coordinates": [[-70.0249, -15.8375], [-70.0265, -15.8402]] } },
+    { "type": "Feature", "properties": { "origen": 3, "destino": 5, "jiron": "Av. Simon Bolivar" }, "geometry": { "type": "LineString", "coordinates": [[-70.0219, -15.8340], [-70.0232, -15.8398]] } },
+    { "type": "Feature", "properties": { "origen": 5, "destino": 6, "jiron": "Av. Simon Bolivar" }, "geometry": { "type": "LineString", "coordinates": [[-70.0232, -15.8398], [-70.0168, -15.8465]] } },
+    { "type": "Feature", "properties": { "origen": 2, "destino": 7, "jiron": "Av. Sesquicentenario" }, "geometry": { "type": "LineString", "coordinates": [[-70.0195, -15.8295], [-70.0145, -15.8350]] } },
+    { "type": "Feature", "properties": { "origen": 7, "destino": 6, "jiron": "Av. Costanera" }, "geometry": { "type": "LineString", "coordinates": [[-70.0145, -15.8350], [-70.0168, -15.8465]] } },
+    { "type": "Feature", "properties": { "origen": 8, "destino": 5, "jiron": "Jr. Cahuide" }, "geometry": { "type": "LineString", "coordinates": [[-70.0265, -15.8402], [-70.0232, -15.8398]] } }
+  ]
+}

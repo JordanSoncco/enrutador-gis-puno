@@ -1,0 +1,1531 @@
+import 'dart:async';
+import 'dart:io' show File;
+import 'dart:math' as math;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:latlong2/latlong.dart';
+
+import '../../core/geo_utils.dart';
+import '../../core/gestor_mapa_offline.dart';
+import '../../core/grafo_vial_puno.dart';
+import '../../core/servicio_ubicacion.dart';
+import '../../features/diagnostics/diagnostics_widgets.dart';
+import '../../features/municipal/municipal_controller.dart';
+import '../../features/routing/driver_controller.dart';
+import '../../map/map_style_builder.dart';
+import '../../map/mapa_viewport_adapter.dart';
+import '../../map/maplibre_viewport.dart';
+import '../../models/modo_transporte.dart';
+import '../theme/tema_organic.dart';
+import '../widgets/panel_conductor.dart';
+import '../widgets/panel_demostracion.dart';
+import '../widgets/panel_municipal.dart';
+import 'buscador_puno_screen.dart';
+
+enum ModoOperacion {
+  conductor,
+  municipal,
+}
+
+class MapaPunoScreen extends StatefulWidget {
+  final bool mostrarTeselas;
+  final GrafoVialPuno? grafoExterno;
+  final MapaViewportBuilder? viewportBuilder;
+
+  const MapaPunoScreen({
+    super.key,
+    this.mostrarTeselas = true,
+    this.grafoExterno,
+    this.viewportBuilder,
+  });
+
+  @override
+  State<MapaPunoScreen> createState() => _MapaPunoScreenState();
+}
+
+class _MapaPunoScreenState extends State<MapaPunoScreen> {
+  final DraggableScrollableController _sheetController = DraggableScrollableController();
+  MapaViewportController? _viewport;
+  late final GrafoVialPuno _grafo;
+  late final bool _poseeGrafo;
+  late final DriverController _driverCtrl;
+  late final MunicipalController _municipalCtrl;
+
+  static const LatLng _centroPuno = LatLng(-15.8385, -70.0219);
+  static const double _minZoomPuno = 7.2;
+  static const double _maxZoomPuno = 19.0;
+  static const GeoBounds _limitesPuno = GeoBounds.punoRegion;
+
+  ModoOperacion _modoOperacion = ModoOperacion.conductor;
+  ModoTransporte _modoTransporte = ModoTransporte.auto;
+  ModoClicConductor _modoClicConductor = ModoClicConductor.agregarEntrega;
+  HerramientaMunicipal _herramientaMunicipal = HerramientaMunicipal.ninguna;
+
+  EngancheVial? _engancheInicioNuevaCalle;
+  LatLng? _cursorMapaLatLng;
+  List<LatLng>? _hoverLinePts;
+  String? _hoverKey;
+
+  bool _mostrarMallaVial = false;
+  bool _mostrarNodosGrafo = false;
+  bool _navegacionActiva = false;
+  final ValueNotifier<double> _fraccionHoja = ValueNotifier<double>(0.48);
+
+  EstadoUbicacionGps _estadoGps = EstadoUbicacionGps.inactivo;
+  LecturaGps? _lecturaGpsActual;
+  StreamSubscription<LecturaGps>? _subGps;
+  Timer? _debounceCamara;
+  GeoBounds _boundsVisiblesCache = GeoBounds.punoRegion;
+  double _zoomActualCache = 14.8;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.grafoExterno != null) {
+      _grafo = widget.grafoExterno!;
+      _poseeGrafo = false;
+    } else {
+      _grafo = GrafoVialPuno();
+      _poseeGrafo = true;
+      _grafo.cargarRedVialDePuno(cargarRutaInicial: false);
+    }
+    _driverCtrl = DriverController(_grafo);
+    _municipalCtrl = MunicipalController(_grafo);
+    _grafo.addListener(_onGrafoChanged);
+    GestorMapaOffline.instance.addListener(_onGrafoChanged);
+  }
+
+  @override
+  void dispose() {
+    _debounceCamara?.cancel();
+    _subGps?.cancel();
+    GestorMapaOffline.instance.removeListener(_onGrafoChanged);
+    _grafo.removeListener(_onGrafoChanged);
+    if (_poseeGrafo) {
+      _grafo.dispose();
+    }
+    _fraccionHoja.dispose();
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  void _onGrafoChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  double _toleranciaMetros(double px) {
+    final zoom = _viewport?.zoom ?? _zoomActualCache;
+    final lat = _viewport?.center.latitude ?? _centroPuno.latitude;
+    return (px * metrosPorPixel(lat, zoom)).clamp(4.0, 85.0);
+  }
+
+  void _animarHojaA(double size) {
+    if (!_sheetController.isAttached) return;
+    _sheetController.animateTo(
+      size.clamp(0.15, 0.88),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _cambiarHerramientaMunicipal(HerramientaMunicipal h) {
+    setState(() {
+      _herramientaMunicipal = h;
+      _engancheInicioNuevaCalle = null;
+      _hoverLinePts = null;
+      if (h != HerramientaMunicipal.ninguna) {
+        _modoOperacion = ModoOperacion.municipal;
+      }
+    });
+    if (h != HerramientaMunicipal.ninguna) {
+      _animarHojaA(0.15);
+    }
+  }
+
+  void _activarHerramientaDibujarCalle() {
+    setState(() {
+      _modoOperacion = ModoOperacion.municipal;
+      _herramientaMunicipal = HerramientaMunicipal.trazarNuevaCalle;
+      _engancheInicioNuevaCalle = null;
+      _navegacionActiva = false;
+    });
+    _animarHojaA(0.15);
+  }
+
+  void _onTeclaEscape() {
+    if (_engancheInicioNuevaCalle != null) {
+      setState(() => _engancheInicioNuevaCalle = null);
+      _mostrarNotificacionMapa('Trazo de vía cancelado.', esAlerta: false);
+    } else if (_herramientaMunicipal != HerramientaMunicipal.ninguna) {
+      setState(() => _herramientaMunicipal = HerramientaMunicipal.ninguna);
+      _mostrarNotificacionMapa('Herramienta desactivada.', esAlerta: false);
+    } else if (_navegacionActiva) {
+      setState(() => _navegacionActiva = false);
+    }
+  }
+
+  Future<void> _onHoverMapa(LatLng latLng) async {
+    if (_modoOperacion != ModoOperacion.municipal &&
+        _herramientaMunicipal == HerramientaMunicipal.ninguna) {
+      return;
+    }
+    if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle &&
+        _engancheInicioNuevaCalle != null) {
+      setState(() => _cursorMapaLatLng = latLng);
+      return;
+    }
+    final snap = await _grafo.buscarCalleRTreeAsync(latLng, maxMetros: _toleranciaMetros(18.0));
+    if (!mounted) return;
+    final key = snap == null ? null : '${snap.uExt}-${snap.vExt}';
+    if (key != _hoverKey) {
+      LatLng? pA;
+      LatLng? pB;
+      if (snap != null && _grafo.usaIsolateNativo) {
+        final a = await _grafo.isolateClient.obtenerCoordNodo(snap.uExt);
+        final b = await _grafo.isolateClient.obtenerCoordNodo(snap.vExt);
+        pA = a?.punto;
+        pB = b?.punto;
+      } else if (snap != null) {
+        pA = _grafo.obtenerEsquina(snap.uExt)?.posicion;
+        pB = _grafo.obtenerEsquina(snap.vExt)?.posicion;
+      }
+      if (!mounted) return;
+      setState(() {
+        _cursorMapaLatLng = latLng;
+        _hoverKey = key;
+        _hoverLinePts = (pA != null && pB != null) ? [pA, pB] : null;
+      });
+    }
+  }
+
+  Future<void> _onMapaTap(LatLng latLng) async {
+    if (_herramientaMunicipal != HerramientaMunicipal.ninguna) {
+      if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle) {
+        await _procesarToqueDibujarNuevaCalle(latLng);
+      } else {
+        final res = await _municipalCtrl.ejecutarHerramienta(
+          herramienta: _herramientaMunicipal,
+          latLng: latLng,
+          tolM: _toleranciaMetros(24.0),
+        );
+        if (!mounted) return;
+        if (res.mensaje.isNotEmpty) {
+          _mostrarNotificacionMapa(res.mensaje, esAlerta: res.esAlerta);
+        }
+        if (res.recalcular) {
+          _verificarYMostrarAlertaInalcanzables();
+        }
+      }
+      return;
+    }
+
+    if (_modoOperacion == ModoOperacion.municipal) {
+      final snap = await _grafo.buscarCalleRTreeAsync(latLng, maxMetros: _toleranciaMetros(22.0));
+      if (!mounted || snap == null) return;
+      _mostrarNotificacionMapa(
+        '${snap.nombreJiron} (${snap.metrosArista.toStringAsFixed(0)} m) • ${snap.isBlocked ? "CERRADA" : "Habilitada"}',
+        esAlerta: snap.isBlocked,
+      );
+      return;
+    }
+
+    final outcome = await _driverCtrl.manejarToqueMapa(
+      latLng,
+      modoClic: _modoClicConductor,
+      tolEsquinaM: _toleranciaMetros(10.0),
+      tolCalleM: _toleranciaMetros(24.0),
+    );
+    if (!mounted) return;
+    if (outcome.feedback != null) {
+      _mostrarNotificacionMapa(outcome.feedback!, esAlerta: true);
+    }
+    if (outcome.accepted) {
+      if (_modoClicConductor == ModoClicConductor.fijarOrigen) {
+        setState(() => _modoClicConductor = ModoClicConductor.agregarEntrega);
+      }
+      _verificarYMostrarAlertaInalcanzables();
+    }
+  }
+
+  Future<void> _procesarToqueDibujarNuevaCalle(LatLng latLng) async {
+    final tolSnap = _toleranciaMetros(24.0);
+
+    if (_engancheInicioNuevaCalle == null) {
+      final engancheIni = await _grafo.calcularEngancheAsync(latLng, tolMetros: tolSnap);
+      if (!mounted) return;
+      setState(() {
+        _engancheInicioNuevaCalle = engancheIni;
+        _cursorMapaLatLng = engancheIni.posicion;
+      });
+      return;
+    }
+
+    final engFin = await _grafo.calcularEngancheAsync(latLng, tolMetros: tolSnap);
+    if (!mounted) return;
+    final prep = _grafo.prepararPropuestaNuevaCalle(
+      _engancheInicioNuevaCalle!,
+      engFin.posicion,
+      tolMetros: tolSnap,
+    );
+
+    if (prep.propuesta == null) {
+      _mostrarNotificacionMapa(prep.error ?? 'Trazo inválido.', esAlerta: true);
+      return;
+    }
+
+    final propuesta = prep.propuesta!;
+    final ctrlNombre = TextEditingController(text: 'Jr. Los Incas');
+    final nombreConfirmado = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final p = PaletaOrganic.of(ctx);
+        return AlertDialog(
+          backgroundColor: p.superficie,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Icon(Icons.add_road_rounded, color: p.violetaCatastro),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Registrar Nueva Calle',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: p.violetaCatastro.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.straighten_rounded, size: 17, color: p.violetaCatastro),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Distancia: ${propuesta.metros.toStringAsFixed(0)} metros (Doble sentido)',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textoPrincipal),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Nombre del nuevo jirón o pasaje:',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.textoSecundario),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: ctrlNombre,
+                autofocus: true,
+                style: TextStyle(color: p.textoPrincipal, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Ej. Jr. Los Incas',
+                  hintStyle: TextStyle(color: p.textoSecundario),
+                  filled: true,
+                  fillColor: p.fondoHoja,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: p.divisor),
+                  ),
+                ),
+                onSubmitted: (val) => Navigator.of(ctx).pop(val),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: Text('Cancelar', style: TextStyle(color: p.textoSecundario)),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: p.violetaCatastro,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(ctrlNombre.text),
+              icon: const Icon(Icons.check_rounded, size: 17),
+              label: const Text('Insertar Calle'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (nombreConfirmado == null) {
+      setState(() => _engancheInicioNuevaCalle = null);
+      return;
+    }
+
+    final calleCreada = _grafo.confirmarNuevaCalle(propuesta, nombreConfirmado);
+    setState(() => _engancheInicioNuevaCalle = null);
+    _mostrarNotificacionConDeshacer(
+      'Nueva vía "${calleCreada.nombreJiron}" (${calleCreada.metros.toStringAsFixed(1)} m) conectada al grafo.',
+    );
+  }
+
+  Future<void> _onMapaSecondaryTap(LatLng latLng) async {
+    if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle &&
+        _engancheInicioNuevaCalle != null) {
+      _onTeclaEscape();
+      return;
+    }
+
+    final snap = await _grafo.buscarCalleRTreeAsync(latLng, maxMetros: _toleranciaMetros(26.0));
+    if (!mounted || snap == null) return;
+
+    final nodeId = snap.fractionT <= 0.5 ? snap.uExt : snap.vExt;
+    final p = PaletaOrganic.of(context);
+    final jiron = _grafo.resolverNombreCanonicoJiron(snap.nombreJiron);
+
+    final accion = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: p.fondoHoja,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(snap.nombreJiron, style: TextStyle(fontWeight: FontWeight.w800, color: p.textoPrincipal)),
+              subtitle: Text('Tramo ${snap.metrosArista.toStringAsFixed(0)} m • Nodo #$nodeId',
+                  style: TextStyle(color: p.textoSecundario, fontSize: 12)),
+            ),
+            ListTile(
+              leading: Icon(Icons.navigation_rounded, color: p.acentoPrimario),
+              title: Text('Fijar como Punto de Partida', style: TextStyle(color: p.textoPrincipal)),
+              onTap: () => Navigator.of(ctx).pop('origen'),
+            ),
+            ListTile(
+              leading: Icon(Icons.add_location_alt_rounded, color: p.acentoRuta),
+              title: Text('Agregar como Parada', style: TextStyle(color: p.textoPrincipal)),
+              onTap: () => Navigator.of(ctx).pop('entrega'),
+            ),
+            ListTile(
+              leading: Icon(Icons.remove_road_rounded, color: p.rojoBloqueo),
+              title: Text('Bloquear / Reabrir esta cuadra', style: TextStyle(color: p.textoPrincipal)),
+              onTap: () => Navigator.of(ctx).pop('bloquear_cuadra'),
+            ),
+            ListTile(
+              leading: Icon(Icons.block_rounded, color: p.rojoBloqueo),
+              title: Text('Cerrar / Reabrir todo $jiron', style: TextStyle(color: p.textoPrincipal)),
+              onTap: () => Navigator.of(ctx).pop('bloquear_jiron'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || accion == null) return;
+
+    if (accion == 'origen') {
+      final resId = await _grafo.resolverToqueConductorAsync(
+        snap.punto,
+        tolEsquinaM: 12.0,
+        tolCalleM: 35.0,
+      );
+      if (resId != null) _grafo.fijarOrigen(resId);
+    } else if (accion == 'entrega') {
+      final resId = await _grafo.resolverToqueConductorAsync(
+        snap.punto,
+        tolEsquinaM: 12.0,
+        tolCalleM: 35.0,
+      );
+      if (resId != null) _grafo.agregarEntrega(resId);
+    } else if (accion == 'bloquear_cuadra') {
+      final clave = snap.uExt < snap.vExt ? '${snap.uExt}-${snap.vExt}' : '${snap.vExt}-${snap.uExt}';
+      _grafo.alternarBloqueoCalle(
+        snap.uExt,
+        snap.vExt,
+        !_grafo.callesBloqueadas.contains(clave),
+      );
+    } else if (accion == 'bloquear_jiron') {
+      _grafo.alternarBloqueoJiron(jiron, !_grafo.jironesBloqueados.contains(jiron));
+    }
+    _verificarYMostrarAlertaInalcanzables();
+  }
+
+  void _verificarYMostrarAlertaInalcanzables() {
+    if (_grafo.rutaResultado.tieneInalcanzables) {
+      _mostrarNotificacionMapa('Destino inalcanzable por bloqueos viales', esAlerta: true);
+    }
+  }
+
+  void _mostrarNotificacionMapa(String texto, {required bool esAlerta}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+          backgroundColor: esAlerta ? const Color(0xFFB91C1C) : const Color(0xFF0F766E),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          content: Row(
+            children: [
+              Icon(
+                esAlerta ? Icons.block_rounded : Icons.check_circle_outline_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  texto,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  void _mostrarNotificacionConDeshacer(String texto) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+          backgroundColor: const Color(0xFF0F766E),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          content: Text(
+            texto,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+          ),
+          action: SnackBarAction(
+            label: 'DESHACER',
+            textColor: const Color(0xFFFDE047),
+            onPressed: () {
+              final deshecha = _grafo.deshacerUltimoDibujo();
+              if (deshecha != null) {
+                _mostrarNotificacionMapa('Se deshizo la vía: ${deshecha.calleCreada.nombreJiron}', esAlerta: false);
+              }
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _abrirBuscador({bool modoAgregarParada = false}) async {
+    final res = await Navigator.of(context).push<ResultadoBusquedaPuno>(
+      MaterialPageRoute(
+        builder: (_) => BuscadorPunoScreen(
+          grafo: _grafo,
+          modoAgregarParadaDirecto: modoAgregarParada,
+        ),
+      ),
+    );
+    if (res == null || !mounted) return;
+
+    switch (res.accion) {
+      case AccionBusqueda.centrarEsquina:
+        if (res.esquina != null) {
+          _moverCamaraSegura(res.esquina!.posicion, 17.0);
+        }
+        break;
+      case AccionBusqueda.fijarOrigen:
+        if (res.esquina != null) {
+          _grafo.fijarOrigen(res.esquina!.id);
+          _moverCamaraSegura(res.esquina!.posicion, 16.5);
+          _verificarYMostrarAlertaInalcanzables();
+        }
+        break;
+      case AccionBusqueda.agregarParada:
+        if (res.esquina != null) {
+          _grafo.agregarEntrega(res.esquina!.id);
+          _moverCamaraSegura(res.esquina!.posicion, 16.5);
+          _verificarYMostrarAlertaInalcanzables();
+        }
+        break;
+      case AccionBusqueda.centrarJiron:
+        if (res.jiron != null) {
+          await _centrarEnJironAsync(res.jiron!, puntoSugerido: res.hit?.punto);
+        }
+        break;
+      case AccionBusqueda.centrarPunto:
+        if (res.hit != null) {
+          _moverCamaraSegura(res.hit!.punto, 17.2);
+          _mostrarNotificacionMapa(
+            '${res.hit!.nombre} • ${res.hit!.subtitulo}',
+            esAlerta: false,
+          );
+        }
+        break;
+    }
+  }
+
+  Future<void> _centrarEnJironAsync(String jiron, {LatLng? puntoSugerido}) async {
+    final centro = puntoSugerido ?? await _grafo.centroDeJironAsync(jiron);
+    if (!mounted) return;
+    if (centro != null) {
+      _moverCamaraSegura(centro, 16.2);
+      final bloq = _grafo.jironesBloqueados.contains(jiron);
+      _mostrarNotificacionMapa(
+        '$jiron • ${bloq ? "CERRADO AL TRÁNSITO" : "Habilitado"}',
+        esAlerta: bloq,
+      );
+    }
+  }
+
+  void _moverCamaraSegura(LatLng destino, double zoom) {
+    final clampedZoom = zoom.clamp(_minZoomPuno, _maxZoomPuno);
+    _zoomActualCache = clampedZoom;
+    _viewport?.moveTo(destino, clampedZoom);
+  }
+
+  void _ajustarVistaARutaActiva() {
+    final pts = _grafo.rutaResultado.puntosPolilinea;
+    if (pts.isNotEmpty) {
+      final bounds = GeoBounds.fromPoints(pts);
+      if (bounds != null && _viewport != null) {
+        _viewport!.fitBounds(bounds);
+        return;
+      }
+      if (bounds != null) {
+        _moverCamaraSegura(bounds.center, 13.5);
+      }
+    } else if (_grafo.origenSeleccionado != null) {
+      final orig = _grafo.obtenerEsquina(_grafo.origenSeleccionado!);
+      if (orig != null) _moverCamaraSegura(orig.posicion, 15.5);
+    }
+  }
+
+  Future<void> _onBotonMiUbicacionTap() async {
+    if (_estadoGps == EstadoUbicacionGps.buscando) return;
+
+    if (_estadoGps == EstadoUbicacionGps.centrado && _lecturaGpsActual != null) {
+      setState(() => _estadoGps = EstadoUbicacionGps.siguiendo);
+      _moverCamaraSegura(_lecturaGpsActual!.posicion, 17.0);
+      _iniciarStreamSeguimientoGps();
+      _mostrarNotificacionMapa('Siguiendo tu ubicación GPS en tiempo real', esAlerta: false);
+      return;
+    }
+
+    if (_estadoGps == EstadoUbicacionGps.siguiendo && _lecturaGpsActual != null) {
+      _moverCamaraSegura(_lecturaGpsActual!.posicion, 17.0);
+      return;
+    }
+
+    setState(() => _estadoGps = EstadoUbicacionGps.buscando);
+    final res = await ServicioUbicacion.obtenerUbicacionActual();
+    if (!mounted) return;
+
+    if (!res.exito || res.lectura == null) {
+      setState(() => _estadoGps = EstadoUbicacionGps.inactivo);
+      _mostrarDialogoErrorGps(res);
+      return;
+    }
+
+    final lectura = res.lectura!;
+    setState(() {
+      _lecturaGpsActual = lectura;
+      _estadoGps = EstadoUbicacionGps.centrado;
+    });
+    _iniciarStreamSeguimientoGps();
+
+    if (ServicioUbicacion.estaEnRegionPuno(lectura.posicion)) {
+      _moverCamaraSegura(lectura.posicion, 16.8);
+      _mostrarNotificacionMapa(
+        'Ubicación GPS encontrada (±${lectura.precisionMetros.round()} m)',
+        esAlerta: false,
+      );
+    } else {
+      _moverCamaraSegura(_centroPuno, 14.5);
+      _mostrarNotificacionMapa(
+        'Tu GPS está fuera de la Región Puno. Mostrando Puno.',
+        esAlerta: true,
+      );
+    }
+  }
+
+  void _iniciarStreamSeguimientoGps() {
+    _subGps?.cancel();
+    try {
+      _subGps = ServicioUbicacion.flujoUbicacion().listen((lectura) {
+        if (!mounted) return;
+        setState(() => _lecturaGpsActual = lectura);
+        if ((_estadoGps == EstadoUbicacionGps.siguiendo || _navegacionActiva) &&
+            ServicioUbicacion.estaEnRegionPuno(lectura.posicion)) {
+          _moverCamaraSegura(
+            lectura.posicion,
+            (_viewport?.zoom ?? 16.5).clamp(15.5, 18.0),
+          );
+        }
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  Future<void> _usarMiUbicacionComoOrigen() async {
+    if (_lecturaGpsActual == null) {
+      await _onBotonMiUbicacionTap();
+    }
+    if (!mounted || _lecturaGpsActual == null) return;
+    final pos = _lecturaGpsActual!.posicion;
+    if (!ServicioUbicacion.estaEnRegionPuno(pos)) {
+      _mostrarNotificacionMapa('Tu ubicación actual está fuera de la red vial de la Región Puno.', esAlerta: true);
+      return;
+    }
+    final id = await _grafo.fijarOrigenDesdeCoordenadaAsync(
+      pos,
+      etiquetaPersonalizada: 'Mi ubicación GPS actual',
+    );
+    if (!mounted) return;
+    if (id != null) {
+      _moverCamaraSegura(pos, 16.8);
+      _mostrarNotificacionMapa('Tu ubicación GPS se fijó como punto de partida.', esAlerta: false);
+      _verificarYMostrarAlertaInalcanzables();
+    }
+  }
+
+  void _mostrarDialogoErrorGps(ResultadoSolicitudGps res) {
+    final p = PaletaOrganic.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.fondoHoja,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Icon(Icons.location_off_rounded, color: p.rojoBloqueo, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Ubicación GPS no disponible',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          res.mensaje ?? 'Activa el GPS del dispositivo para mostrar tu posición en el mapa.',
+          style: TextStyle(fontSize: 13, color: p.textoSecundario),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Cerrar', style: TextStyle(color: p.textoSecundario)),
+          ),
+          if (res.estado == EstadoUbicacionGps.servicioDesactivado)
+            FilledButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                ServicioUbicacion.abrirAjustesUbicacion();
+              },
+              child: const Text('Activar ubicación'),
+            )
+          else if (res.estado == EstadoUbicacionGps.permisoDenegado ||
+              res.estado == EstadoUbicacionGps.permisoDenegadoPermanente)
+            FilledButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                ServicioUbicacion.abrirAjustesApp();
+              },
+              child: const Text('Abrir ajustes'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _onCameraChanged(LatLng center, double zoom, GeoBounds bounds, bool byGesture) {
+    if (byGesture && _estadoGps == EstadoUbicacionGps.siguiendo) {
+      setState(() => _estadoGps = EstadoUbicacionGps.centrado);
+    }
+    _boundsVisiblesCache = bounds;
+    _zoomActualCache = zoom;
+    if (_mostrarMallaVial || _mostrarNodosGrafo) {
+      _debounceCamara?.cancel();
+      _debounceCamara = Timer(const Duration(milliseconds: 140), () {
+        if (!mounted) return;
+        unawaited(_grafo.refrescarDebugMallaBboxAsync(
+          _boundsVisiblesCache,
+          incluirMalla: _mostrarMallaVial,
+          incluirNodos: _mostrarNodosGrafo,
+        ));
+      });
+    }
+  }
+
+  void _iniciarNavegacionCallePorCalle() {
+    if (_grafo.origenSeleccionado == null || _grafo.entregasSeleccionadas.isEmpty) {
+      _mostrarNotificacionMapa('Selecciona al menos una parada para iniciar la navegación.', esAlerta: true);
+      return;
+    }
+    if (_grafo.rutaResultado.tieneInalcanzables && _grafo.rutaResultado.puntosPolilinea.isEmpty) {
+      _mostrarNotificacionMapa('Destino inalcanzable por bloqueos viales', esAlerta: true);
+      return;
+    }
+    final orig = _grafo.esquinas[_grafo.origenSeleccionado!];
+    if (orig != null) _moverCamaraSegura(orig.posicion, 17.2);
+    setState(() {
+      _modoOperacion = ModoOperacion.conductor;
+      _herramientaMunicipal = HerramientaMunicipal.ninguna;
+      _navegacionActiva = true;
+    });
+    _animarHojaA(0.48);
+  }
+
+  void _abrirMenuDemostracion() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => PanelDemostracion(
+        grafo: _grafo,
+        mostrarNodosGrafo: _mostrarNodosGrafo,
+        onMostrarNodosChanged: (v) {
+          setState(() => _mostrarNodosGrafo = v);
+          unawaited(_grafo.refrescarDebugMallaBboxAsync(
+            _boundsVisiblesCache,
+            incluirMalla: _mostrarMallaVial,
+            incluirNodos: v,
+          ));
+        },
+        mostrarMallaVial: _mostrarMallaVial,
+        onMostrarMallaChanged: (v) {
+          setState(() => _mostrarMallaVial = v);
+          unawaited(_grafo.refrescarDebugMallaBboxAsync(
+            _boundsVisiblesCache,
+            incluirMalla: v,
+            incluirNodos: _mostrarNodosGrafo,
+          ));
+        },
+        onAjustarVistaRuta: _ajustarVistaARutaActiva,
+        onSeleccionarArchivoCatastro: _seleccionarArchivoCatastro,
+        onImportarCatastroGeoJson: _importarCatastroGeoJsonEjemplo,
+        onCentrarCapaCatastro: _centrarCapaCatastro,
+      ),
+    );
+  }
+
+  void _mostrarModalCapasYModo() {
+    final p = PaletaOrganic.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.fondoHoja,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Capas del Mapa y Modo de Operación',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.navigation_rounded, color: p.acentoPrimario),
+                title: Text('Modo Navegación y Reparto', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Calcula la ruta más rápida con múltiples paradas', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                trailing: _modoOperacion == ModoOperacion.conductor
+                    ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    _modoOperacion = ModoOperacion.conductor;
+                    _herramientaMunicipal = HerramientaMunicipal.ninguna;
+                    _engancheInicioNuevaCalle = null;
+                  });
+                  Navigator.of(ctx).pop();
+                  _animarHojaA(0.48);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.construction_rounded, color: p.rojoBloqueo),
+                title: Text('Modo Gestión Vial (Municipal)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Bloquear cuadra/jirón/esquina y Dibujar Nueva Calle', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                trailing: _modoOperacion == ModoOperacion.municipal
+                    ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
+                    : null,
+                onTap: () {
+                  setState(() => _modoOperacion = ModoOperacion.municipal);
+                  Navigator.of(ctx).pop();
+                  _animarHojaA(0.48);
+                },
+              ),
+              Divider(color: p.divisor),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.add_road_rounded, color: p.violetaCatastro),
+                title: Text('Dibujar Nueva Calle', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Agrega calles nuevas o pasajes en zonas periféricas de Puno', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _activarHerramientaDibujarCalle();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(p.esOscuro ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: Colors.amber),
+                title: Text(
+                  p.esOscuro ? 'Cambiar a Tema Claro' : 'Cambiar a Tema Oscuro (Organic Maps)',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal),
+                ),
+                onTap: () {
+                  alternarTemaApp();
+                  Navigator.of(ctx).pop();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _seleccionarArchivoCatastro() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(
+        dialogTitle: 'Seleccionar archivo GeoJSON Catastral de Puno',
+        type: FileType.custom,
+        allowedExtensions: ['geojson', 'json'],
+      );
+      if (res == null || res.files.isEmpty || res.files.first.path == null) return;
+
+      final path = res.files.first.path!;
+      final nombre = res.files.first.name;
+      final file = File(path);
+      if (!await file.exists()) return;
+
+      final contenido = await file.readAsString();
+      final preview = await _grafo.analizarGeoJsonAsync(contenido, nombre);
+      if (preview == null || !mounted) {
+        _mostrarNotificacionMapa('El archivo no tiene un formato GeoJSON válido.', esAlerta: true);
+        return;
+      }
+
+      final p = PaletaOrganic.of(context);
+      final confirmar = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: p.superficie,
+          title: Text('Importar Catastro GeoJSON (Dry-Run)',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: p.textoPrincipal)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Archivo: $nombre', style: TextStyle(fontWeight: FontWeight.bold, color: p.textoPrincipal)),
+              const SizedBox(height: 8),
+              Text('• CRS detectado: ${preview.detectedCrs}', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+              Text('• Intersecciones / nodos: ${preview.totalEsquinas}', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+              Text('• Cuadras viales: ${preview.totalCalles}', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+              Text('• Cruces creados (noding): ${preview.intersectionsCreated}', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+              Text('• Empalmes a red base: ${preview.danglesSnapped}', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+              Text('• Extensión: ${(preview.metrosTotales / 1000.0).toStringAsFixed(2)} km', style: TextStyle(color: p.textoSecundario, fontSize: 12.5)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+            ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Confirmar')),
+          ],
+        ),
+      );
+
+      if (confirmar == true) {
+        await _grafo.incorporarGeoJsonPreviewAsync(preview);
+        _mostrarNotificacionMapa('Capa "${preview.nombreArchivo}" incorporada al grafo (OSM suprimido bajo polígono).', esAlerta: false);
+      }
+    } catch (e) {
+      _mostrarNotificacionMapa('Error al leer archivo: $e', esAlerta: true);
+    }
+  }
+
+  Future<void> _importarCatastroGeoJsonEjemplo() async {
+    const nombre = 'catastro_puno.geojson';
+    if (_grafo.capasCatastroCargadas.contains(nombre)) {
+      _centrarCapaCatastro(nombre);
+      return;
+    }
+    final contenido = await _grafo.leerContenidoAsset('assets/data/$nombre');
+    if (contenido == null) return;
+    final preview = await _grafo.analizarGeoJsonAsync(contenido, nombre);
+    if (preview != null) {
+      await _grafo.incorporarGeoJsonPreviewAsync(preview);
+      _centrarCapaCatastro(nombre);
+      _mostrarNotificacionMapa('Catastro de Puno incorporado con supresión OSM.', esAlerta: false);
+    }
+  }
+
+  void _centrarCapaCatastro(String capa) {
+    final callesCapa = _grafo.calles.where((c) => c.fuente == 'catastro:$capa').toList();
+    if (callesCapa.isNotEmpty) {
+      final pts = callesCapa.expand(_grafo.geometriaDeCalle).toList();
+      final bounds = GeoBounds.fromPoints(pts);
+      if (bounds != null) {
+        _moverCamaraSegura(bounds.center, 15.6);
+        return;
+      }
+    }
+    _moverCamaraSegura(const LatLng(-15.8145, -70.0305), 15.6);
+  }
+
+  MapaCapasSnapshot _construirSnapshotCapas() {
+    final trazoDibujo = (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle &&
+            _engancheInicioNuevaCalle != null &&
+            _cursorMapaLatLng != null)
+        ? <LatLng>[_engancheInicioNuevaCalle!.posicion, _cursorMapaLatLng!]
+        : null;
+
+    return MapaCapasSnapshot(
+      rutaGeoJson: MapStyleBuilder.construirRutaGeoJson(_grafo.rutaResultado.puntosPolilinea),
+      marcadoresGeoJson: MapStyleBuilder.construirMarcadoresGeoJson(
+        esquinas: _grafo.esquinas,
+        origenSeleccionado: _grafo.origenSeleccionado,
+        entregasSeleccionadas: _grafo.entregasSeleccionadas,
+        ordenEntregas: _grafo.rutaResultado.ordenEntregas,
+        inalcanzables: _grafo.rutaResultado.inalcanzables,
+        esquinasBloqueadas: _grafo.esquinasBloqueadas,
+        ubicacionGps: _lecturaGpsActual?.posicion,
+        anclaNuevaCalle: _engancheInicioNuevaCalle?.posicion,
+      ),
+      previewGeoJson: MapStyleBuilder.construirPreviewGeoJson(
+        trazoDibujo: trazoDibujo,
+        calleHover: _hoverLinePts,
+      ),
+      bloqueosGeoJson: _grafo.bloqueosGeoJson,
+      catastroGeoJson: _grafo.catastroGeoJson,
+      mascaraCatastroPolygon: _grafo.mascaraCatastroPolygon,
+      mallaDebugGeoJson: _grafo.mallaDebugGeoJson,
+      nodosDebugGeoJson: _grafo.nodosDebugGeoJson,
+      mostrarMalla: _mostrarMallaVial,
+      mostrarNodos: _mostrarNodosGrafo,
+    );
+  }
+
+  String? _textoBarraGuiaSuperior() {
+    if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle) {
+      if (_engancheInicioNuevaCalle == null) {
+        return 'Toca el punto inicial y final de la nueva vía en el mapa';
+      }
+      return 'Punto inicial fijado • Toca el punto final de la nueva vía en el mapa';
+    }
+    if (_herramientaMunicipal == HerramientaMunicipal.bloquearCuadra) {
+      return 'Toca cualquier cuadra del mapa para bloquearla o reabrirla';
+    }
+    if (_herramientaMunicipal == HerramientaMunicipal.bloquearJiron) {
+      return 'Toca cualquier avenida o jirón del mapa para cerrarlo por completo';
+    }
+    if (_herramientaMunicipal == HerramientaMunicipal.bloquearEsquina) {
+      return 'Toca una esquina/intersección del mapa para bloquear el cruce';
+    }
+    if (_navegacionActiva && _grafo.rutaResultado.instrucciones.isNotEmpty) {
+      final primera = _grafo.rutaResultado.instrucciones.first;
+      return 'Dirígete por ${primera.nombreJiron} (${ModoTransporte.formatearDistancia(primera.metros)})';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PaletaOrganic.of(context);
+    final guiaSuperior = _textoBarraGuiaSuperior();
+    final capas = _construirSnapshotCapas();
+
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): _onTeclaEscape,
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _grafo.deshacerUltimoDibujo,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: p.fondoHoja,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final altoDisponible = constraints.maxHeight;
+
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: widget.viewportBuilder != null
+                        ? widget.viewportBuilder!(
+                            context: context,
+                            esOscuro: p.esOscuro,
+                            centroInicial: _centroPuno,
+                            zoomInicial: 14.8,
+                            minZoom: _minZoomPuno,
+                            maxZoom: _maxZoomPuno,
+                            maxBounds: _limitesPuno,
+                            capas: capas,
+                            onControllerReady: (ctrl) => _viewport = ctrl,
+                            onTap: _onMapaTap,
+                            onSecondaryOrLongTap: _onMapaSecondaryTap,
+                            onCameraChanged: _onCameraChanged,
+                            onHover: _onHoverMapa,
+                          )
+                        : MapLibreViewportWidget(
+                            esOscuro: p.esOscuro,
+                            centroInicial: _centroPuno,
+                            zoomInicial: 14.8,
+                            minZoom: _minZoomPuno,
+                            maxZoom: _maxZoomPuno,
+                            maxBounds: _limitesPuno,
+                            capas: capas,
+                            onControllerReady: (ctrl) => _viewport = ctrl,
+                            onTap: _onMapaTap,
+                            onSecondaryOrLongTap: _onMapaSecondaryTap,
+                            onCameraChanged: _onCameraChanged,
+                            onHover: _onHoverMapa,
+                          ),
+                  ),
+
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildCircularFloatingButton(
+                            p: p,
+                            icon: _modoOperacion == ModoOperacion.municipal
+                                ? Icons.construction_rounded
+                                : Icons.layers_rounded,
+                            tooltip: 'Capas / Modo Municipal',
+                            activo: _modoOperacion == ModoOperacion.municipal,
+                            onTap: _mostrarModalCapasYModo,
+                          ),
+                          const SizedBox(width: 8),
+                          if (guiaSuperior != null)
+                            Expanded(
+                              child: TopGuideBanner(
+                                text: guiaSuperior,
+                                color: _herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle
+                                    ? p.violetaCatastro
+                                    : (_herramientaMunicipal != HerramientaMunicipal.ninguna
+                                        ? p.rojoBloqueo
+                                        : p.acentoRuta),
+                                icon: _herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle
+                                    ? Icons.add_road_rounded
+                                    : (_navegacionActiva ? Icons.navigation_rounded : Icons.touch_app_rounded),
+                                onClose: _onTeclaEscape,
+                              ),
+                            )
+                          else if (_grafo.errorMotorNativo != null)
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFB91C1C),
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Text(
+                                  'Motor C++ no disponible: ${_grafo.errorMotorNativo}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            )
+                          else
+                            const Spacer(),
+                          const SizedBox(width: 8),
+                          _buildCircularFloatingButton(
+                            p: p,
+                            icon: p.esOscuro ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                            tooltip: p.esOscuro ? 'Cambiar a Tema Claro' : 'Cambiar a Tema Oscuro',
+                            onTap: alternarTemaApp,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  ValueListenableBuilder<double>(
+                    valueListenable: _fraccionHoja,
+                    builder: (context, fraccion, _) {
+                      final bottomControles = (altoDisponible * fraccion.clamp(0.15, 0.52)) + 14.0;
+                      final modoOfflineActivo =
+                          GestorMapaOffline.instance.preferirMapaVectorialOffline ||
+                              GestorMapaOffline.instance.sinConexionDetectada;
+                      return Stack(
+                        children: [
+                          Positioned(
+                            left: 12,
+                            bottom: bottomControles,
+                            child: IgnorePointer(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (modoOfflineActivo)
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 4),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: p.acentoRuta.withValues(alpha: 0.90),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.offline_bolt_rounded, size: 12, color: Colors.white),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'MapLibre GPU • PMTiles offline',
+                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: p.fondoHoja.withValues(alpha: 0.78),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '© OpenStreetMap contributors • Protomaps',
+                                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: p.textoSecundario),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 12,
+                            bottom: bottomControles,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildCircularFloatingButton(
+                                  p: p,
+                                  icon: Icons.add_rounded,
+                                  tooltip: 'Acercar (+)',
+                                  onTap: () => _viewport?.zoomBy(0.7),
+                                ),
+                                const SizedBox(height: 8),
+                                _buildCircularFloatingButton(
+                                  p: p,
+                                  icon: Icons.remove_rounded,
+                                  tooltip: 'Alejar (-)',
+                                  onTap: () => _viewport?.zoomBy(-0.7),
+                                ),
+                                const SizedBox(height: 10),
+                                _buildCircularFloatingButton(
+                                  p: p,
+                                  icon: _estadoGps == EstadoUbicacionGps.buscando
+                                      ? Icons.hourglass_top_rounded
+                                      : (_estadoGps == EstadoUbicacionGps.siguiendo
+                                          ? Icons.navigation_rounded
+                                          : Icons.my_location_rounded),
+                                  tooltip: 'Mi Ubicación GPS',
+                                  activo: _estadoGps == EstadoUbicacionGps.centrado ||
+                                      _estadoGps == EstadoUbicacionGps.siguiendo,
+                                  onTap: _onBotonMiUbicacionTap,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+
+                  NotificationListener<DraggableScrollableNotification>(
+                    onNotification: (notif) {
+                      if ((notif.extent - _fraccionHoja.value).abs() > 0.008) {
+                        _fraccionHoja.value = notif.extent;
+                      }
+                      return false;
+                    },
+                    child: DraggableScrollableSheet(
+                      controller: _sheetController,
+                      initialChildSize: 0.48,
+                      minChildSize: 0.15,
+                      maxChildSize: 0.88,
+                      snap: true,
+                      snapSizes: const [0.18, 0.48, 0.88],
+                      builder: (context, scrollController) {
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: p.fondoHoja,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                            border: Border(top: BorderSide(color: p.divisor, width: 1)),
+                            boxShadow: const [
+                              BoxShadow(color: Colors.black45, blurRadius: 18, offset: Offset(0, -4)),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  controller: scrollController,
+                                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Center(
+                                        child: Container(
+                                          width: 38,
+                                          height: 4,
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          decoration: BoxDecoration(
+                                            color: p.divisor,
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                        ),
+                                      ),
+                                      if (_modoOperacion == ModoOperacion.conductor)
+                                        PanelConductor(
+                                          esquinas: _grafo.esquinas,
+                                          origenSeleccionado: _grafo.origenSeleccionado,
+                                          entregasSeleccionadas: _grafo.entregasSeleccionadas,
+                                          rutaResultado: _grafo.rutaResultado,
+                                          modoTransporte: _modoTransporte,
+                                          onModoTransporteChanged: (m) {
+                                            setState(() => _modoTransporte = m);
+                                            _grafo.fijarModoTransporte(m);
+                                          },
+                                          modoClic: _modoClicConductor,
+                                          onModoClicChanged: (m) => setState(() => _modoClicConductor = m),
+                                          onEliminarEntrega: (id) {
+                                            _grafo.eliminarEntrega(id);
+                                            _verificarYMostrarAlertaInalcanzables();
+                                          },
+                                          onLimpiarRuta: () {
+                                            setState(() => _navegacionActiva = false);
+                                            _grafo.limpiarRuta();
+                                          },
+                                          onAbrirAgregarParada: () => _abrirBuscador(modoAgregarParada: true),
+                                          onAbrirMenuDemostracion: _abrirMenuDemostracion,
+                                          onCentrarEnNodo: (nodo) => _moverCamaraSegura(nodo.posicion, 16.8),
+                                          onReordenarParadas: (oldIdx, newIdx) {
+                                            final cambioOrigen = _grafo.reordenarParadaConOrigen(oldIdx, newIdx);
+                                            if (!cambioOrigen) {
+                                              _mostrarNotificacionMapa(
+                                                'Ruta optimizada automáticamente para menor recorrido.',
+                                                esAlerta: false,
+                                              );
+                                            }
+                                          },
+                                          onUsarMiUbicacionComoOrigen: _usarMiUbicacionComoOrigen,
+                                          navegacionActiva: _navegacionActiva,
+                                        )
+                                      else
+                                        PanelMunicipal(
+                                          esquinas: _grafo.esquinas,
+                                          calles: _grafo.calles,
+                                          jirones: _grafo.jirones,
+                                          jironesBloqueados: _grafo.jironesBloqueados,
+                                          esquinasBloqueadas: _grafo.esquinasBloqueadas,
+                                          callesBloqueadas: _grafo.callesBloqueadas,
+                                          herramientaActiva: _herramientaMunicipal,
+                                          onHerramientaChanged: _cambiarHerramientaMunicipal,
+                                          onToggleBloqueoCalle: (a, b, est) {
+                                            _grafo.alternarBloqueoCalle(a, b, est);
+                                            _verificarYMostrarAlertaInalcanzables();
+                                          },
+                                          onToggleBloqueoEsquina: (id, est) {
+                                            _grafo.alternarBloqueoEsquina(id, est);
+                                            _verificarYMostrarAlertaInalcanzables();
+                                          },
+                                          onToggleBloqueoJiron: (j, est) {
+                                            _grafo.alternarBloqueoJiron(j, est);
+                                            _verificarYMostrarAlertaInalcanzables();
+                                          },
+                                          onRestablecerBloqueos: _grafo.restablecerTodosLosBloqueos,
+                                          onCentrarJiron: (j) => _centrarEnJironAsync(j),
+                                          onBuscarJironesAsync: (q, lim) =>
+                                              _grafo.buscarEnPunoAsync(q, kindMask: 1, limit: lim),
+                                          actualizacionCatastroDisponible: _grafo.actualizacionCatastroDisponible,
+                                          versionCatastroLocal: _grafo.versionCatastroLocal,
+                                          onAplicarActualizacionCatastro: () async {
+                                            final ok = await _grafo.aplicarActualizacionCatastroOta();
+                                            if (ok) {
+                                              _mostrarNotificacionMapa('Red catastral de Puno actualizada a v2.0.', esAlerta: false);
+                                            }
+                                          },
+                                          onEliminarCalleManual: _grafo.eliminarCalleManual,
+                                          onDeshacer: _grafo.deshacerUltimoDibujo,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: p.superficie,
+                                  border: Border(top: BorderSide(color: p.divisor)),
+                                ),
+                                padding: EdgeInsets.fromLTRB(
+                                  12,
+                                  8,
+                                  12,
+                                  math.max(8.0, MediaQuery.of(context).padding.bottom),
+                                ),
+                                child: Row(
+                                  children: [
+                                    _buildBarraAccionBtn(
+                                      p: p,
+                                      icono: Icons.search_rounded,
+                                      label: 'Buscar',
+                                      activo: false,
+                                      onTap: () => _abrirBuscador(modoAgregarParada: false),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _buildBarraAccionBtn(
+                                      p: p,
+                                      icono: _modoOperacion == ModoOperacion.municipal
+                                          ? Icons.route_rounded
+                                          : Icons.construction_rounded,
+                                      label: _modoOperacion == ModoOperacion.municipal ? 'Ruta' : 'Vías',
+                                      activo: _modoOperacion == ModoOperacion.municipal,
+                                      badgeCount: _grafo.totalBloqueosActivos,
+                                      onTap: () {
+                                        setState(() {
+                                          if (_modoOperacion == ModoOperacion.municipal) {
+                                            _modoOperacion = ModoOperacion.conductor;
+                                            _herramientaMunicipal = HerramientaMunicipal.ninguna;
+                                            _engancheInicioNuevaCalle = null;
+                                          } else {
+                                            _modoOperacion = ModoOperacion.municipal;
+                                          }
+                                        });
+                                        _animarHojaA(0.48);
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: _iniciarNavegacionCallePorCalle,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: p.acentoRuta,
+                                          foregroundColor: Colors.white,
+                                          elevation: 2,
+                                          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                        ),
+                                        icon: const Icon(Icons.navigation_rounded, size: 17),
+                                        label: const Text(
+                                          'INICIO',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.4),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCircularFloatingButton({
+    required PaletaOrganic p,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool activo = false,
+  }) {
+    return Material(
+      color: activo ? p.acentoPrimario : p.botonFlotante,
+      shape: CircleBorder(
+        side: BorderSide(color: activo ? p.acentoPrimario : p.divisor, width: 1),
+      ),
+      elevation: 4,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(icon, size: 21, color: activo ? Colors.white : p.iconoFlotante),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBarraAccionBtn({
+    required PaletaOrganic p,
+    required IconData icono,
+    required String label,
+    required bool activo,
+    required VoidCallback onTap,
+    int badgeCount = 0,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: activo ? p.acentoPrimario.withValues(alpha: 0.18) : p.fondoHoja,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: activo ? p.acentoPrimario : p.divisor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icono, size: 18, color: activo ? p.acentoPrimario : p.textoPrincipal),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: activo ? p.acentoPrimario : p.textoPrincipal,
+              ),
+            ),
+            if (badgeCount > 0) ...[
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: p.rojoBloqueo,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$badgeCount',
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

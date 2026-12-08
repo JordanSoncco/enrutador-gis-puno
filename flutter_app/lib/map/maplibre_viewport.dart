@@ -1,0 +1,433 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:maplibre/maplibre.dart';
+
+import '../core/geo_utils.dart';
+import 'map_style_builder.dart';
+import 'mapa_viewport_adapter.dart';
+
+/// Adaptador nativo GPU (60 FPS) sobre `maplibre ^0.4.1` con `.pmtiles` y fuentes GeoJSON.
+class MapLibreViewportWidget extends StatefulWidget {
+  final bool esOscuro;
+  final LatLng centroInicial;
+  final double zoomInicial;
+  final double minZoom;
+  final double maxZoom;
+  final GeoBounds maxBounds;
+  final MapaCapasSnapshot capas;
+  final ValueChanged<MapaViewportController> onControllerReady;
+  final ValueChanged<LatLng> onTap;
+  final ValueChanged<LatLng> onSecondaryOrLongTap;
+  final void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged;
+  final ValueChanged<LatLng>? onHover;
+
+  const MapLibreViewportWidget({
+    super.key,
+    required this.esOscuro,
+    required this.centroInicial,
+    required this.zoomInicial,
+    required this.minZoom,
+    required this.maxZoom,
+    required this.maxBounds,
+    required this.capas,
+    required this.onControllerReady,
+    required this.onTap,
+    required this.onSecondaryOrLongTap,
+    required this.onCameraChanged,
+    this.onHover,
+  });
+
+  @override
+  State<MapLibreViewportWidget> createState() => _MapLibreViewportWidgetState();
+}
+
+class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
+  static const String _srcDebugMesh = 'puno_debug_mesh_src';
+  static const String _srcDebugNodes = 'puno_debug_nodes_src';
+  static const String _srcCadastre = 'puno_cadastre_src';
+  static const String _srcBlocked = 'puno_blocked_src';
+  static const String _srcRoute = 'puno_route_src';
+  static const String _srcPreview = 'puno_preview_src';
+  static const String _srcStops = 'puno_stops_src';
+
+  static const String _lyrDebugMesh = 'debug_mesh_layer';
+  static const String _lyrDebugNodes = 'debug_nodes_layer';
+  static const String _lyrCadastreCasing = 'cadastre_streets_casing';
+  static const String _lyrCadastre = 'cadastre_streets_layer';
+  static const String _lyrBlockedCasing = 'blocked_streets_casing';
+  static const String _lyrBlocked = 'blocked_streets_layer';
+  static const String _lyrRouteCasing = 'route_casing_layer';
+  static const String _lyrRoute = 'route_line_layer';
+  static const String _lyrPreview = 'preview_draw_layer';
+  static const String _lyrStopsHalo = 'stops_halo_layer';
+  static const String _lyrStopsCircle = 'stops_circle_layer';
+  static const String _lyrStopsLabel = 'stops_label_layer';
+
+  MapController? _mapCtrl;
+  StyleController? _styleCtrl;
+  _MapLibreControllerAdapter? _adapter;
+  String? _styleJson;
+  bool _overlaysInicializados = false;
+  late MapaCapasSnapshot _pendingCapas;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingCapas = widget.capas;
+    _cargarEstilo(widget.esOscuro);
+  }
+
+  @override
+  void didUpdateWidget(covariant MapLibreViewportWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _pendingCapas = widget.capas;
+    if (oldWidget.esOscuro != widget.esOscuro) {
+      _overlaysInicializados = false;
+      _styleCtrl = null;
+      _cargarEstilo(widget.esOscuro);
+    } else if (_overlaysInicializados && _styleCtrl != null) {
+      unawaited(_aplicarCapasEnEstilo(widget.capas));
+    }
+  }
+
+  Future<void> _cargarEstilo(bool esOscuro) async {
+    final jsonStr = await MapStyleBuilder.cargarEstiloJson(esOscuro: esOscuro);
+    if (!mounted) return;
+    setState(() => _styleJson = jsonStr);
+  }
+
+  Future<void> _onStyleLoaded(StyleController style) async {
+    _styleCtrl = style;
+    _overlaysInicializados = false;
+
+    try {
+      await _registrarFuentesYCapas(style, _pendingCapas);
+      if (!mounted || _styleCtrl != style) return;
+      _overlaysInicializados = true;
+      await _aplicarFiltroSupresionOsm(style, _pendingCapas.mascaraCatastroPolygon);
+    } catch (_) {}
+  }
+
+  Future<void> _registrarFuentesYCapas(StyleController style, MapaCapasSnapshot c) async {
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcDebugMesh,
+      data: GeoJsonData.text(c.mallaDebugGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcDebugNodes,
+      data: GeoJsonData.text(c.nodosDebugGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcCadastre,
+      data: GeoJsonData.text(c.catastroGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcBlocked,
+      data: GeoJsonData.text(c.bloqueosGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcRoute,
+      data: GeoJsonData.json(c.rutaGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcPreview,
+      data: GeoJsonData.json(c.previewGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcStops,
+      data: GeoJsonData.json(c.marcadoresGeoJson),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrDebugMesh,
+      sourceId: _srcDebugMesh,
+      visible: c.mostrarMalla,
+      color: const Literal(Color(0xFF3B82F6)),
+      opacity: const Literal(0.45),
+      width: const Literal(1.8),
+    ));
+
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrDebugNodes,
+      sourceId: _srcDebugNodes,
+      visible: c.mostrarNodos,
+      radius: const Literal(3.2),
+      color: const Literal(Color(0xFF059669)),
+      strokeColor: const Literal(Colors.white),
+      strokeWidth: const Literal(1.0),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrCadastreCasing,
+      sourceId: _srcCadastre,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFFFFFFFF)),
+      opacity: const Literal(0.75),
+      width: const Literal(7.2),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrCadastre,
+      sourceId: _srcCadastre,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF9333EA)),
+      width: const Literal(4.8),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrBlockedCasing,
+      sourceId: _srcBlocked,
+      cap: const Literal(LineCap.round),
+      color: const Literal(Color(0x66000000)),
+      width: const Literal(8.5),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrBlocked,
+      sourceId: _srcBlocked,
+      cap: const Literal(LineCap.round),
+      color: const Literal(Color(0xFFFF1744)),
+      width: const Literal(5.4),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrRouteCasing,
+      sourceId: _srcRoute,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF065F46)),
+      width: const Literal(9.5),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrRoute,
+      sourceId: _srcRoute,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF10B981)),
+      width: const Literal(6.0),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrPreview,
+      sourceId: _srcPreview,
+      cap: const Literal(LineCap.round),
+      color: const Literal(Color(0xFFF59E0B)),
+      width: const Literal(5.0),
+    ));
+
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrStopsHalo,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('gps')),
+      radius: const Literal(19.0),
+      color: const Literal(Color(0xFF2E7DF6)),
+      opacity: const Literal(0.22),
+      strokeColor: const Literal(Color(0x7A2E7DF6)),
+      strokeWidth: const Literal(1.2),
+    ));
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrStopsCircle,
+      sourceId: _srcStops,
+      radius: Expression.get('radius').asNumber([const Literal(10.0)]),
+      color: Expression.get('color').convertToColor([const Literal(Color(0xFF2E7DF6))]),
+      strokeColor: const Literal(Colors.white),
+      strokeWidth: const Literal(2.4),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrStopsLabel,
+      sourceId: _srcStops,
+      textField: Expression.get('label').asString([const Literal('')]),
+      textSize: const Literal(11.5),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textColor: const Literal(Colors.white),
+      textAllowOverlap: const Literal(true),
+      textIgnorePlacement: const Literal(true),
+    ));
+  }
+
+  Future<void> _aplicarCapasEnEstilo(MapaCapasSnapshot c) async {
+    final style = _styleCtrl;
+    if (style == null || !_overlaysInicializados) return;
+    try {
+      await style.sources.updateGeoJsonData(_srcRoute, GeoJsonData.json(c.rutaGeoJson));
+      await style.sources.updateGeoJsonData(_srcStops, GeoJsonData.json(c.marcadoresGeoJson));
+      await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
+      await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
+      await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));
+      await style.sources.updateGeoJsonData(
+        _srcDebugMesh,
+        GeoJsonData.text(c.mostrarMalla ? c.mallaDebugGeoJson : MapStyleBuilder.vacioFeatureCollectionJson),
+      );
+      await style.sources.updateGeoJsonData(
+        _srcDebugNodes,
+        GeoJsonData.text(c.mostrarNodos ? c.nodosDebugGeoJson : MapStyleBuilder.vacioFeatureCollectionJson),
+      );
+
+      final meshLyr = style.layers[_lyrDebugMesh];
+      if (meshLyr != null) meshLyr.visible = c.mostrarMalla;
+      final nodesLyr = style.layers[_lyrDebugNodes];
+      if (nodesLyr != null) nodesLyr.visible = c.mostrarNodos;
+
+      await _aplicarFiltroSupresionOsm(style, c.mascaraCatastroPolygon);
+    } catch (_) {}
+  }
+
+  Future<void> _aplicarFiltroSupresionOsm(
+    StyleController style,
+    Map<String, Object?>? mascaraPolygon,
+  ) async {
+    for (final layerId in MapStyleBuilder.capasOsmUrbanasASuprimir) {
+      final layer = style.layers[layerId];
+      final kind = MapStyleBuilder.kindParaCapaOsm(layerId);
+      if (layer != null && kind != null) {
+        final jsonFilter = MapStyleBuilder.construirFiltroSupresionOsm(kind, mascaraPolygon);
+        layer.filter = Expression.raw(jsonFilter);
+      }
+    }
+  }
+
+  static LatLng _toLatLng(Geographic g) => LatLng(g.lat, g.lon);
+
+  static GeoBounds _toGeoBounds(GeoBox box) => GeoBounds(
+        south: box.south,
+        west: box.west,
+        north: box.north,
+        east: box.east,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final jsonStr = _styleJson;
+    if (jsonStr == null) {
+      return ColoredBox(
+        color: widget.esOscuro ? const Color(0xFF14181F) : const Color(0xFFE2E8F0),
+        child: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return MapLibreMap(
+      options: MapOptions(
+        style: MapStyle.json(jsonStr),
+        initCamera: CameraUpdate.position(
+          center: Geographic(
+            lon: widget.centroInicial.longitude,
+            lat: widget.centroInicial.latitude,
+          ),
+          zoom: widget.zoomInicial,
+        ),
+        minZoom: widget.minZoom,
+        maxZoom: widget.maxZoom,
+        maxBounds: GeoBox(
+          west: widget.maxBounds.west,
+          south: widget.maxBounds.south,
+          east: widget.maxBounds.east,
+          north: widget.maxBounds.north,
+        ),
+      ),
+      onMapCreated: (ctrl) {
+        _mapCtrl = ctrl;
+        _adapter = _MapLibreControllerAdapter(
+          controller: ctrl,
+          minZoom: widget.minZoom,
+          maxZoom: widget.maxZoom,
+          onApplyLayers: (snap) async {
+            _pendingCapas = snap;
+            await _aplicarCapasEnEstilo(snap);
+          },
+        );
+        widget.onControllerReady(_adapter!);
+      },
+      onStyleLoaded: _onStyleLoaded,
+      onClick: (ev) => widget.onTap(_toLatLng(ev.point)),
+      onSecondaryClick: (ev) => widget.onSecondaryOrLongTap(_toLatLng(ev.point)),
+      onLongClick: (ev) => widget.onSecondaryOrLongTap(_toLatLng(ev.point)),
+      onPointerMove: widget.onHover == null ? null : (ev) => widget.onHover!(_toLatLng(ev.point)),
+      onCameraMove: (ev) {
+        final ctrl = _mapCtrl;
+        if (ctrl == null) return;
+        widget.onCameraChanged(
+          _toLatLng(ev.camera.center),
+          ev.camera.zoom,
+          _toGeoBounds(ctrl.getVisibleBounds()),
+          ev.reason == CameraChangeReason.gesture,
+        );
+      },
+      onCameraMoveEnd: (ev) {
+        final ctrl = _mapCtrl;
+        if (ctrl == null) return;
+        widget.onCameraChanged(
+          _toLatLng(ev.camera.center),
+          ev.camera.zoom,
+          _toGeoBounds(ctrl.getVisibleBounds()),
+          ev.reason == CameraChangeReason.gesture,
+        );
+      },
+    );
+  }
+}
+
+class _MapLibreControllerAdapter implements MapaViewportController {
+  final MapController controller;
+  final double minZoom;
+  final double maxZoom;
+  final Future<void> Function(MapaCapasSnapshot) onApplyLayers;
+
+  _MapLibreControllerAdapter({
+    required this.controller,
+    required this.minZoom,
+    required this.maxZoom,
+    required this.onApplyLayers,
+  });
+
+  @override
+  LatLng get center {
+    final c = controller.getCamera().center;
+    return LatLng(c.lat, c.lon);
+  }
+
+  @override
+  double get zoom => controller.getCamera().zoom;
+
+  @override
+  GeoBounds get visibleBounds {
+    final b = controller.getVisibleBounds();
+    return GeoBounds(south: b.south, west: b.west, north: b.north, east: b.east);
+  }
+
+  @override
+  Future<void> moveTo(LatLng center, double zoom) {
+    return controller.moveCamera(
+      CameraUpdate.position(
+        center: Geographic(lon: center.longitude, lat: center.latitude),
+        zoom: zoom.clamp(minZoom, maxZoom),
+      ),
+    );
+  }
+
+  @override
+  Future<void> fitBounds(
+    GeoBounds bounds, {
+    EdgeInsets padding = const EdgeInsets.all(48),
+  }) {
+    return controller.animateCamera(
+      CameraUpdate.bounds(
+        GeoBox(
+          west: bounds.west,
+          south: bounds.south,
+          east: bounds.east,
+          north: bounds.north,
+        ),
+        padding: padding,
+        maxZoom: 16.5,
+      ),
+    );
+  }
+
+  @override
+  Future<void> zoomBy(double delta) => moveTo(center, zoom + delta);
+
+  @override
+  Future<void> aplicarCapas(MapaCapasSnapshot snapshot) => onApplyLayers(snapshot);
+}

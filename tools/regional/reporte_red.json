@@ -1,0 +1,28 @@
+{
+  "nodos": 58409,
+  "aristas": 83035,
+  "puntos_geom": 496707,
+  "nombres": 3951,
+  "poi": 841,
+  "celdas": [
+    118,
+    219
+  ],
+  "bytes": 7201292,
+  "km_totales": 28521.9,
+  "componentes_descartadas": 54,
+  "sentido_unico": 5886,
+  "peatonales": 237,
+  "por_clase": {
+    "0": 0,
+    "1": 3886,
+    "2": 2150,
+    "3": 2161,
+    "4": 9129,
+    "5": 12299,
+    "6": 50738,
+    "7": 2435,
+    "8": 237
+  },
+  "segundos": 3.5
+}

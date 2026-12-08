@@ -1,0 +1,19 @@
+# Esquinas de Puno: E id nombre
+E 1 Puerta_Principal_UNAP
+E 2 Ovalo_Dante_Nava
+E 3 Cruce_Av_El_Sol_y_La_Torre
+E 4 Parque_Pino
+E 5 Mercado_Central
+E 6 Terminal_Terrestre
+E 7 Av_Costanera_Lago
+E 8 Hospital_Regional_MNB
+# Calles: C origen destino metros nombre_jiron
+C 1 2 650 Av._Floral
+C 2 3 500 Av._El_Sol
+C 3 4 400 Jr._Lima
+C 4 8 350 Av._El_Sol
+C 3 5 450 Av._Simon_Bolivar
+C 5 6 950 Av._Simon_Bolivar
+C 2 7 700 Av._Sesquicentenario
+C 7 6 1300 Av._Costanera
+C 8 5 300 Jr._Cahuide
