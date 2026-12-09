@@ -109,6 +109,13 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   List<PoiPlace> _poisVisibles = const [];
   PoiPlace? _poiSeleccionado;
   bool _modoSatelite = false;
+  bool _onewayInicializado = false;
+
+  bool get _estaEnExploracion =>
+      !_navegacionActiva &&
+      _modoOperacion == ModoOperacion.conductor &&
+      !_grafo.modoRepartidor &&
+      _grafo.entregasSeleccionadas.isEmpty;
 
   @override
   void initState() {
@@ -169,6 +176,13 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
   void _onGrafoChanged() {
     if (!mounted) return;
+    if (!_onewayInicializado && _grafo.totalCallesGrafo > 0) {
+      _onewayInicializado = true;
+      unawaited(_grafo.refrescarOnewayBboxAsync(
+        _boundsVisiblesCache,
+        habilitar: _zoomActualCache >= 14.5,
+      ));
+    }
     if (_navegacionActiva &&
         _navController.activa &&
         _navController.recalculando &&
@@ -360,7 +374,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     }
 
     // Permitir tocar un lugar/servicio (POI) visible para abrir su tarjeta flotante
-    if (_modoOperacion == ModoOperacion.conductor && _zoomActualCache >= 12.8) {
+    if (_modoOperacion == ModoOperacion.conductor && !_grafo.modoRepartidor && _zoomActualCache >= 12.8) {
       final poi = await _poiRepo.buscarMasCercano(
         latLng,
         radioMetros: _toleranciaMetros(22.0),
@@ -371,8 +385,30 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         return;
       }
     }
-    if (_poiSeleccionado != null) {
-      setState(() => _poiSeleccionado = null);
+
+    // En modo normal (Exploracion o vista previa A->B): nunca acumula paradas al tocar.
+    // Un toque vacio cierra el callout abierto; un nuevo toque inspecciona la calle o punto.
+    if (!_grafo.modoRepartidor) {
+      if (_poiSeleccionado != null) {
+        setState(() => _poiSeleccionado = null);
+        return;
+      }
+      final snap = await _grafo.buscarCalleRTreeAsync(latLng, maxMetros: _toleranciaMetros(26.0));
+      if (!mounted) return;
+      final nombreCalle = snap?.nombreJiron.trim().isNotEmpty == true
+          ? snap!.nombreJiron
+          : 'Ubicación en Puno';
+      final desc = snap == null
+          ? 'Toca Cómo llegar o Iniciar para navegar'
+          : (snap.isBlocked ? 'Vía cerrada temporalmente' : 'Calle en Región Puno');
+      setState(() {
+        _poiSeleccionado = PoiPlace.inspeccionCalle(
+          punto: snap?.punto ?? latLng,
+          nombre: nombreCalle,
+          direccion: desc,
+        );
+      });
+      return;
     }
 
     final outcome = await _driverCtrl.manejarToqueMapa(
@@ -1016,7 +1052,12 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     _camaraTick.value++;
     _debouncePois?.cancel();
     _debouncePois = Timer(const Duration(milliseconds: 220), () {
-      if (mounted) unawaited(_refrescarPoisVisibles());
+      if (!mounted) return;
+      unawaited(_refrescarPoisVisibles());
+      unawaited(_grafo.refrescarOnewayBboxAsync(
+        _boundsVisiblesCache,
+        habilitar: _zoomActualCache >= 14.8,
+      ));
     });
     if (_mostrarMallaVial || _mostrarNodosGrafo) {
       _debounceCamara?.cancel();
@@ -1242,79 +1283,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Capas del Mapa y Herramientas',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+                'Capas del Mapa',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textoPrincipal),
               ),
               const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.navigation_rounded, color: p.acentoPrimario),
-                title: Text('Modo Navegación y Reparto', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Calcula la ruta más rápida con múltiples paradas', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                trailing: _modoOperacion == ModoOperacion.conductor
-                    ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
-                    : null,
-                onTap: () {
-                  setState(() {
-                    _modoOperacion = ModoOperacion.conductor;
-                    _herramientaMunicipal = HerramientaMunicipal.ninguna;
-                    _engancheInicioNuevaCalle = null;
-                  });
-                  Navigator.of(ctx).pop();
-                  _animarHojaA(0.48);
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.construction_rounded, color: p.rojoBloqueo),
-                title: Text('Gestión Vial y Catastro (Municipal)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Bloquear cuadra/jirón/esquina e incidencias', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                trailing: _modoOperacion == ModoOperacion.municipal
-                    ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
-                    : null,
-                onTap: () {
-                  setState(() => _modoOperacion = ModoOperacion.municipal);
-                  Navigator.of(ctx).pop();
-                  _animarHojaA(0.48);
-                },
-              ),
-              Divider(color: p.divisor),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.add_road_rounded, color: p.violetaCatastro),
-                title: Text('Dibujar Nueva Calle', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Agrega calles nuevas o pasajes en zonas periféricas de Puno', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _activarHerramientaDibujarCalle();
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.upload_file_rounded, color: p.violetaCatastro),
-                title: Text('Importar Catastro GeoJSON', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Carga red vial municipal con validación previa', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _seleccionarArchivoCatastro();
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.analytics_outlined, color: p.acentoPrimario),
-                title: Text('Ingeniería Municipal (MST / EV / Asfaltado)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Herramientas de planificación y algoritmos avanzados', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _abrirIngenieriaMunicipal();
-                },
-              ),
-              Divider(color: p.divisor),
-              Text(
-                'Estilo de Mapa',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.textoSecundario),
-              ),
-              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -1363,10 +1335,137 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
-                'Satélite carga imágenes de Esri solo con internet; el mapa vectorial, lugares y rutas operan 100% offline.',
-                style: TextStyle(fontSize: 11, color: p.textoSecundario),
+                'Las flechas de sentido único, lugares de Puno y cálculo de rutas funcionan 100% offline.',
+                style: TextStyle(fontSize: 11.5, color: p.textoSecundario),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _mostrarMenuPrincipal() {
+    final p = PaletaOrganic.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.fondoHoja,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Menú PunoMaps',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+              ),
+              const SizedBox(height: 8),
+              StatefulBuilder(
+                builder: (ctxSw, setStSw) => SwitchListTile.adaptive(
+                  key: const Key('menu_switch_repartidor'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(Icons.local_shipping_outlined, color: p.acentoRuta),
+                  title: Text(
+                    'Modo Repartidor (Múltiples Paradas)',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal),
+                  ),
+                  subtitle: Text(
+                    'Optimiza rutas con 2..N paradas respetando vías de un sentido',
+                    style: TextStyle(fontSize: 12, color: p.textoSecundario),
+                  ),
+                  value: _grafo.modoRepartidor,
+                  activeThumbColor: p.acentoRuta,
+                  onChanged: (v) {
+                    setState(() {
+                      _modoOperacion = ModoOperacion.conductor;
+                      _herramientaMunicipal = HerramientaMunicipal.ninguna;
+                      _poiSeleccionado = null;
+                    });
+                    _grafo.fijarModoRepartidor(v);
+                    setStSw(() {});
+                    Navigator.of(ctx).pop();
+                    if (v) {
+                      _animarHojaA(0.48);
+                    }
+                  },
+                ),
+              ),
+              if (_grafo.modoRepartidor)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.inventory_2_outlined, color: p.acentoRuta),
+                  title: Text('Optimizador de Carga (Mochila)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                  subtitle: Text('Calcula capacidad óptima para reparto', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _abrirOptimizadorCarga();
+                  },
+                ),
+              Divider(color: p.divisor),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.construction_rounded, color: p.rojoBloqueo),
+                title: Text('Gestión Municipal / Bloqueo de Vías', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Bloquear cuadra/jirón/esquina e incidencias', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                trailing: _modoOperacion == ModoOperacion.municipal
+                    ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
+                    : null,
+                onTap: () {
+                  setState(() {
+                    _modoOperacion = ModoOperacion.municipal;
+                    _poiSeleccionado = null;
+                  });
+                  Navigator.of(ctx).pop();
+                  _animarHojaA(0.48);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.add_road_rounded, color: p.violetaCatastro),
+                title: Text('Dibujar Nueva Calle', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Agrega calles nuevas o pasajes en zonas periféricas de Puno', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _activarHerramientaDibujarCalle();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.upload_file_rounded, color: p.violetaCatastro),
+                title: Text('Importar Catastro GeoJSON', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Carga red vial municipal con validación previa', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _seleccionarArchivoCatastro();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.analytics_outlined, color: p.acentoPrimario),
+                title: Text('Ingeniería Municipal (MST / EV / Asfaltado)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Herramientas de planificación y algoritmos avanzados', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _abrirIngenieriaMunicipal();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.tune_rounded, color: p.textoSecundario),
+                title: Text('Telemetría y Demos de Algoritmos', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Benchmark A*, CCH, R-Tree, B+Tree y demostraciones', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _abrirMenuDemostracion();
+                },
               ),
             ],
           ),
@@ -1550,6 +1649,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         _poisVisibles,
         poiSeleccionadoId: _poiSeleccionado?.id,
       ),
+      onewayGeoJson: _grafo.onewayGeoJson,
       mostrarMalla: _mostrarMallaVial,
       mostrarNodos: _mostrarNodosGrafo,
     );
@@ -1621,6 +1721,28 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                               }
                             },
                             onHover: _onHoverMapa,
+                            mapOverlayBuilder: (ctx, projectToScreen) {
+                              if (_navegacionActiva || _poiSeleccionado == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final safeBottom = _estaEnExploracion
+                                  ? 92.0 + MediaQuery.of(ctx).padding.bottom
+                                  : (altoDisponible * _fraccionHoja.value.clamp(0.15, 0.52)) + 26.0;
+                              return PoiCalloutCard(
+                                poi: _poiSeleccionado!,
+                                imageCache: _poiImageCache,
+                                projectToScreen: projectToScreen,
+                                viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
+                                bottomSafeMargin: safeBottom,
+                                mostrarAgregarParada: _grafo.modoRepartidor || _grafo.entregasSeleccionadas.isNotEmpty,
+                                onCerrar: () => setState(() => _poiSeleccionado = null),
+                                onComoLlegar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: false)),
+                                onIniciar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: true)),
+                                onAgregarParada: () => unawaited(
+                                  _navegarAPoi(_poiSeleccionado!, iniciar: false, agregarParada: true),
+                                ),
+                              );
+                            },
                           )
                         : MapLibreViewportWidget(
                             esOscuro: p.esOscuro,
@@ -1641,6 +1763,28 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                               }
                             },
                             onHover: _onHoverMapa,
+                            mapOverlayBuilder: (ctx, projectToScreen) {
+                              if (_navegacionActiva || _poiSeleccionado == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final safeBottom = _estaEnExploracion
+                                  ? 92.0 + MediaQuery.of(ctx).padding.bottom
+                                  : (altoDisponible * _fraccionHoja.value.clamp(0.15, 0.52)) + 26.0;
+                              return PoiCalloutCard(
+                                poi: _poiSeleccionado!,
+                                imageCache: _poiImageCache,
+                                projectToScreen: projectToScreen,
+                                viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
+                                bottomSafeMargin: safeBottom,
+                                mostrarAgregarParada: _grafo.modoRepartidor || _grafo.entregasSeleccionadas.isNotEmpty,
+                                onCerrar: () => setState(() => _poiSeleccionado = null),
+                                onComoLlegar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: false)),
+                                onIniciar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: true)),
+                                onAgregarParada: () => unawaited(
+                                  _navegarAPoi(_poiSeleccionado!, iniciar: false, agregarParada: true),
+                                ),
+                              );
+                            },
                           ),
                   ),
 
@@ -1655,22 +1799,6 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                         projectToScreen: (pt) => _viewport?.toScreenLocation(pt),
                         viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
                         globos: _construirGlobosEta(),
-                      ),
-                    ),
-
-                  if (!_navegacionActiva && _poiSeleccionado != null)
-                    PoiCalloutCard(
-                      poi: _poiSeleccionado!,
-                      imageCache: _poiImageCache,
-                      repaintTick: _camaraTick,
-                      projectToScreen: (pt) => _viewport?.toScreenLocation(pt),
-                      viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
-                      mostrarAgregarParada: _grafo.modoRepartidor || _grafo.entregasSeleccionadas.isNotEmpty,
-                      onCerrar: () => setState(() => _poiSeleccionado = null),
-                      onComoLlegar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: false)),
-                      onIniciar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: true)),
-                      onAgregarParada: () => unawaited(
-                        _navegarAPoi(_poiSeleccionado!, iniciar: false, agregarParada: true),
                       ),
                     ),
 
@@ -1785,7 +1913,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     ValueListenableBuilder<double>(
                     valueListenable: _fraccionHoja,
                     builder: (context, fraccion, _) {
-                      final bottomControles = (altoDisponible * fraccion.clamp(0.15, 0.52)) + 14.0;
+                      final bottomControles = _estaEnExploracion
+                          ? 82.0 + MediaQuery.of(context).padding.bottom
+                          : (altoDisponible * fraccion.clamp(0.15, 0.52)) + 14.0;
                       return Stack(
                         children: [
                           Positioned(
@@ -1853,7 +1983,74 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     },
                   ),
 
-                  if (!_navegacionActiva)
+                  if (_estaEnExploracion)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12 + MediaQuery.of(context).padding.bottom,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Material(
+                              color: p.fondoHoja,
+                              elevation: 8,
+                              borderRadius: BorderRadius.circular(28),
+                              child: InkWell(
+                                key: const Key('btn_buscar_exploracion'),
+                                borderRadius: BorderRadius.circular(28),
+                                onTap: () => _abrirBuscador(modoAgregarParada: false),
+                                child: Container(
+                                  height: 50,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(28),
+                                    border: Border.all(color: p.divisor),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.search_rounded, color: p.acentoPrimario, size: 22),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Buscar lugares o calles en Puno',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: p.textoSecundario,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Material(
+                            color: p.fondoHoja,
+                            elevation: 8,
+                            shape: CircleBorder(side: BorderSide(color: p.divisor)),
+                            child: InkWell(
+                              key: const Key('btn_menu_principal'),
+                              customBorder: const CircleBorder(),
+                              onTap: _mostrarMenuPrincipal,
+                              child: Tooltip(
+                                message: 'Menú',
+                                child: SizedBox(
+                                  width: 50,
+                                  height: 50,
+                                  child: Icon(Icons.menu_rounded, color: p.textoPrincipal, size: 24),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (!_navegacionActiva)
                     NotificationListener<DraggableScrollableNotification>(
                     onNotification: (notif) {
                       if ((notif.extent - _fraccionHoja.value).abs() > 0.008) {

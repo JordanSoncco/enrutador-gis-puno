@@ -9,7 +9,7 @@
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
       ],
       "tileSize": 256,
-      "maxzoom": 19,
+      "maxzoom": 17,
       "attribution": "Esri, Maxar, Earthstar Geographics"
     },
     "peru_macro": {
@@ -105,29 +105,6 @@
         "line-color": "#F59E0B",
         "line-opacity": 0.6,
         "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.1, 12, 2.6, 16, 5.5]
-      }
-    },
-    {
-      "id": "osm_road_oneway_arrows",
-      "type": "symbol",
-      "source": "protomaps",
-      "source-layer": "roads",
-      "minzoom": 16,
-      "filter": ["in", ["get", "oneway"], ["literal", ["yes", "1", true]]],
-      "layout": {
-        "symbol-placement": "line",
-        "symbol-spacing": 85,
-        "text-field": "›",
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 16, 14, 18, 17],
-        "text-keep-upright": false,
-        "text-rotation-alignment": "map",
-        "text-allow-overlap": true
-      },
-      "paint": {
-        "text-color": "#FFFFFF",
-        "text-halo-color": "#000000",
-        "text-halo-width": 1.4
       }
     },
     {

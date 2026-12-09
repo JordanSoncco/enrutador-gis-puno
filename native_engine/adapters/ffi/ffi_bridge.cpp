@@ -569,6 +569,8 @@ int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
                                                          static_cast<std::uint32_t>(std::max(1, max_items)), false); break;
             case 5: json = core.exportarMallaBboxGeoJson(min_lat, min_lon, max_lat, max_lon,
                                                          static_cast<std::uint32_t>(std::max(1, max_items)), true); break;
+            case 6: json = core.exportarOnewayBboxGeoJson(min_lat, min_lon, max_lat, max_lon,
+                                                          static_cast<std::uint32_t>(std::max(1, max_items))); break;
             default: return 0;
         }
         const int32_t len = static_cast<int32_t>(json.size());

@@ -72,11 +72,52 @@ class PoiPlace {
 
   LatLng get punto => LatLng(lat, lon);
 
+  bool get esInspeccionLibre => id < 0;
+
+  /// ID exacto del sprite HD registrado en MapLibre (`poi_<categoria>`).
+  String get spriteIconId {
+    final sub = subcategory.trim().toLowerCase();
+    return switch (category) {
+      PoiCategoria.hospital => 'poi_hospital',
+      PoiCategoria.farmacia => 'poi_farmacia',
+      PoiCategoria.restaurante => 'poi_restaurante',
+      PoiCategoria.mercado => 'poi_mercado',
+      PoiCategoria.universidad || PoiCategoria.colegio => 'poi_educacion',
+      PoiCategoria.grifo => 'poi_grifo',
+      PoiCategoria.transporte => 'poi_transporte',
+      PoiCategoria.plaza => 'poi_parque',
+      PoiCategoria.turismo =>
+        (sub == 'hotel' || sub == 'hostel' || sub == 'guest_house') ? 'poi_hotel' : 'poi_turismo',
+      PoiCategoria.servicio => switch (sub) {
+          'bank' || 'atm' => 'poi_banco',
+          'police' => 'poi_policia',
+          _ => 'poi_default',
+        },
+    };
+  }
+
+  factory PoiPlace.inspeccionCalle({
+    required LatLng punto,
+    required String nombre,
+    String direccion = '',
+  }) {
+    return PoiPlace(
+      id: -1,
+      osmId: 'tap/${punto.latitude.toStringAsFixed(5)},${punto.longitude.toStringAsFixed(5)}',
+      name: nombre,
+      category: PoiCategoria.servicio,
+      subcategory: 'street_tap',
+      lat: punto.latitude,
+      lon: punto.longitude,
+      address: direccion,
+      importance: 1,
+    );
+  }
+
   bool get tieneReferenciaFoto =>
       wikimediaCommons.isNotEmpty ||
       wikipedia.isNotEmpty ||
-      wikidata.isNotEmpty ||
-      importance >= 4;
+      wikidata.isNotEmpty;
 
   factory PoiPlace.fromRow(Map<String, Object?> row) {
     return PoiPlace(

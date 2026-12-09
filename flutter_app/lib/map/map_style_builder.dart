@@ -366,6 +366,8 @@ class MapStyleBuilder {
           'id': poi.id,
           'name': poi.name,
           'category': poi.category.slug,
+          'icon_id': poi.spriteIconId,
+          'icon_scale': selected ? 1.25 : 1.0,
           'color': poi.category.colorHex,
           'radius': selected ? 9.5 : (poi.importance >= 4 ? 6.5 : 5.0),
           'selected': selected,

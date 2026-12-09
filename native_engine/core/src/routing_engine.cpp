@@ -1526,4 +1526,59 @@ std::string RoutingEngine::exportarMallaBboxGeoJson(double min_lat,
     return os.str();
 }
 
+std::string RoutingEngine::exportarOnewayBboxGeoJson(double min_lat,
+                                                      double min_lon,
+                                                      double max_lat,
+                                                      double max_lon,
+                                                      std::uint32_t max_items) const {
+    const std::uint32_t lim = std::max<std::uint32_t>(1, std::min<std::uint32_t>(max_items, 4000));
+    std::ostringstream os;
+    os.precision(6);
+    os << std::fixed << "{\"type\":\"FeatureCollection\",\"features\":[";
+    bool first = true;
+    std::uint32_t count = 0;
+
+    const EdgeId total_e = grafo_.totalEdgeIds();
+    for (EdgeId eid = 0; eid < total_e && count < lim; ++eid) {
+        if (!grafo_.edgeUsable(eid)) continue;
+        const EdgeInfo info = grafo_.edgeInfo(eid);
+        const bool uv_ok =
+            (info.flags_uv & EDGE_FLAG_CONTRAMANO) == 0 && (info.flags_uv & EDGE_FLAG_SOLO_PEATONAL) == 0;
+        const bool vu_ok =
+            (info.flags_vu & EDGE_FLAG_CONTRAMANO) == 0 && (info.flags_vu & EDGE_FLAG_SOLO_PEATONAL) == 0;
+        if (uv_ok == vu_ok) continue;
+
+        double ula = 0.0, ulo = 0.0, vla = 0.0, vlo = 0.0;
+        if (!grafo_.coordNodo(info.u, ula, ulo) || !grafo_.coordNodo(info.v, vla, vlo)) continue;
+        const double el_min = std::min(ula, vla), el_max = std::max(ula, vla);
+        const double eo_min = std::min(ulo, vlo), eo_max = std::max(ulo, vlo);
+        if (el_max < min_lat || el_min > max_lat || eo_max < min_lon || eo_min > max_lon) continue;
+
+        std::vector<double> la, lo;
+        grafo_.edgeGeometry(eid, la, lo);
+        if (la.size() < 2) continue;
+
+        if (!first) os << ',';
+        first = false;
+        os << "{\"type\":\"Feature\",\"properties\":{\"edge_id\":" << eid
+           << "},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[";
+        if (uv_ok) {
+            for (std::size_t i = 0; i < la.size(); ++i) {
+                if (i > 0) os << ',';
+                append_coord_pair(os, la[i], lo[i]);
+            }
+        } else {
+            for (std::size_t k = la.size(); k > 0; --k) {
+                if (k < la.size()) os << ',';
+                append_coord_pair(os, la[k - 1], lo[k - 1]);
+            }
+        }
+        os << "]}}";
+        ++count;
+    }
+
+    os << "]}";
+    return os.str();
+}
+
 }  // namespace routing_core

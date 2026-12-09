@@ -127,7 +127,7 @@ void main() {
     expect(sources.containsKey('protomaps'), isTrue);
     final layers = (decoded['layers'] as List<dynamic>).cast<Map<String, dynamic>>();
     expect(layers.any((l) => l['id'] == 'esri_satellite_layer'), isTrue);
-    expect(layers.any((l) => l['id'] == 'osm_road_oneway_arrows' && l['minzoom'] == 16), isTrue);
+    expect((sources['esri_satellite'] as Map<String, dynamic>)['maxzoom'], 17);
 
     final satResolved = await MapStyleBuilder.cargarEstiloJson(
       estilo: EstiloMapa.satelite,

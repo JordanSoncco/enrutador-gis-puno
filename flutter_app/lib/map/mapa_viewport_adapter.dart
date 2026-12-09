@@ -19,6 +19,7 @@ class MapaCapasSnapshot {
   final String asfaltadoGeoJson;
   final String energiaGeoJson;
   final Map<String, Object?> poisGeoJson;
+  final String onewayGeoJson;
   final bool mostrarMalla;
   final bool mostrarNodos;
 
@@ -36,6 +37,7 @@ class MapaCapasSnapshot {
     this.asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}',
     this.energiaGeoJson = '{"type":"FeatureCollection","features":[]}',
     this.poisGeoJson = const {'type': 'FeatureCollection', 'features': <Object?>[]},
+    this.onewayGeoJson = '{"type":"FeatureCollection","features":[]}',
     required this.mostrarMalla,
     required this.mostrarNodos,
   });
@@ -63,6 +65,11 @@ abstract interface class MapaViewportController {
   Future<void> aplicarCapas(MapaCapasSnapshot snapshot);
 }
 
+typedef MapaOverlayBuilder = Widget Function(
+  BuildContext context,
+  Offset? Function(LatLng point) projectToScreen,
+);
+
 typedef MapaViewportBuilder = Widget Function({
   required BuildContext context,
   required bool esOscuro,
@@ -79,6 +86,7 @@ typedef MapaViewportBuilder = Widget Function({
   required void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged,
   void Function(double bearing, double pitch)? onOrientationChanged,
   ValueChanged<LatLng>? onHover,
+  MapaOverlayBuilder? mapOverlayBuilder,
 });
 
 class FakeMapaViewportController implements MapaViewportController {
@@ -184,6 +192,7 @@ Widget fakeMapaViewportBuilder({
   required void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged,
   void Function(double bearing, double pitch)? onOrientationChanged,
   ValueChanged<LatLng>? onHover,
+  MapaOverlayBuilder? mapOverlayBuilder,
 }) {
   return _FakeMapaViewportWidget(
     esOscuro: esOscuro,
@@ -194,6 +203,7 @@ Widget fakeMapaViewportBuilder({
     onControllerReady: onControllerReady,
     onTap: onTap,
     onSecondaryOrLongTap: onSecondaryOrLongTap,
+    mapOverlayBuilder: mapOverlayBuilder,
   );
 }
 
@@ -206,6 +216,7 @@ class _FakeMapaViewportWidget extends StatefulWidget {
   final ValueChanged<MapaViewportController> onControllerReady;
   final ValueChanged<LatLng> onTap;
   final ValueChanged<LatLng> onSecondaryOrLongTap;
+  final MapaOverlayBuilder? mapOverlayBuilder;
 
   const _FakeMapaViewportWidget({
     required this.esOscuro,
@@ -216,6 +227,7 @@ class _FakeMapaViewportWidget extends StatefulWidget {
     required this.onControllerReady,
     required this.onTap,
     required this.onSecondaryOrLongTap,
+    this.mapOverlayBuilder,
   });
 
   @override
@@ -252,14 +264,22 @@ class _FakeMapaViewportWidgetState extends State<_FakeMapaViewportWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      key: const Key('fake_map_viewport'),
-      onTap: () => widget.onTap(_ctrl.center),
-      onLongPress: () => widget.onSecondaryOrLongTap(_ctrl.center),
-      child: ColoredBox(
-        color: widget.esOscuro ? const Color(0xFF14181F) : const Color(0xFFE2E8F0),
-        child: const SizedBox.expand(),
-      ),
+    return Stack(
+      children: [
+        GestureDetector(
+          key: const Key('fake_map_viewport'),
+          onTap: () => widget.onTap(_ctrl.center),
+          onLongPress: () => widget.onSecondaryOrLongTap(_ctrl.center),
+          child: ColoredBox(
+            color: widget.esOscuro ? const Color(0xFF14181F) : const Color(0xFFE2E8F0),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        if (widget.mapOverlayBuilder != null)
+          Positioned.fill(
+            child: widget.mapOverlayBuilder!(context, _ctrl.toScreenLocation),
+          ),
+      ],
     );
   }
 }

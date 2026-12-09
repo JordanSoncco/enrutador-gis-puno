@@ -620,6 +620,19 @@ int main() {
                   man.back().type == routing_core::ManeuverType::ARRIVE &&
                   etas[0] > 0.0 && etas[1] > 0.0 && etas[2] > 0.0 && etas[3] > etas[0],
               "Fase B: ruta alternativa distinta, maniobras Depart/Turn/Arrive y ETAs coherentes en 4 modos");
+
+        const std::string geo_ow_rev = R"JSON({
+          "type": "FeatureCollection",
+          "features": [
+            {"type":"Feature","properties":{"origen":10,"destino":11,"jiron":"Jr. Inverso","oneway":"-1"},"geometry":{"type":"LineString","coordinates":[[-70.0210,-15.8390],[-70.0190,-15.8390]]}}
+          ]
+        })JSON";
+        m_b.core().incorporarGeoJson(geo_ow_rev, "test_ow_rev", opts);
+        const std::string ow_json = m_b.core().exportarOnewayBboxGeoJson(-16.0, -70.1, -15.7, -69.9, 100);
+        const bool solo_dirigidas = ow_json.find("[-70.022000,-15.840000],[-70.020000,-15.840000]") != std::string::npos &&
+                                    ow_json.find("[-70.019000,-15.839000],[-70.021000,-15.839000]") != std::string::npos &&
+                                    ow_json.find("[-70.022000,-15.840000],[-70.022000,-15.838500]") == std::string::npos;
+        CHECK(solo_dirigidas, "Fase G: exportarOnewayBboxGeoJson exporta sentido real (oneway=yes/-1) y omite bidireccionales");
     }
 
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";

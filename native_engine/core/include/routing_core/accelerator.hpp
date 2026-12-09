@@ -227,6 +227,8 @@ public:
     std::string exportarMascaraCatastroGeoJson(double buffer_m = 18.0) const;
     std::string exportarMallaBboxGeoJson(double min_lat, double min_lon, double max_lat, double max_lon,
                                          std::uint32_t max_items, bool como_nodos) const;
+    std::string exportarOnewayBboxGeoJson(double min_lat, double min_lon, double max_lat, double max_lon,
+                                           std::uint32_t max_items = 1500) const;
 
     // Compatibilidad directa para la fachada EnrutadorUrbano (sin coordenadas)
     void calcularDijkstraLegacy(std::int32_t inicio_ext,

@@ -125,6 +125,7 @@ class GrafoVialPuno extends ChangeNotifier {
   Map<String, Object?>? _mascaraCatastroPolygon;
   String _mallaDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _nodosDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
+  String _onewayGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _mstGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _energiaGeoJson = '{"type":"FeatureCollection","features":[]}';
@@ -182,6 +183,7 @@ class GrafoVialPuno extends ChangeNotifier {
   Map<String, Object?>? get mascaraCatastroPolygon => _mascaraCatastroPolygon;
   String get mallaDebugGeoJson => _mallaDebugGeoJson;
   String get nodosDebugGeoJson => _nodosDebugGeoJson;
+  String get onewayGeoJson => _onewayGeoJson;
   String get mstGeoJson => _mstGeoJson;
   String get asfaltadoGeoJson => _asfaltadoGeoJson;
   String get energiaGeoJson => _energiaGeoJson;
@@ -495,16 +497,32 @@ class GrafoVialPuno extends ChangeNotifier {
       final destino = (props['destino'] ?? props['target']) as num?;
       if (origen == null || destino == null) continue;
 
-      final u = origen.toInt();
-      final v = destino.toInt();
+      int u = origen.toInt();
+      int v = destino.toInt();
       final jiron =
           (props['jiron'] ?? props['nombre_jiron'] ?? props['name'] ?? 'Vía Local Puno').toString();
       final flagCatastro = esCatastro || (props['catastro'] == 1 || props['catastro'] == true);
 
-      final geometria = <LatLng>[];
+      final owRaw = props['oneway']?.toString().trim().toLowerCase() ?? '';
+      final juncRaw = props['junction']?.toString().trim().toLowerCase() ?? '';
+      final esOnewayInverso = owRaw == '-1' || owRaw == 'reverse';
+      final esOneway = esOnewayInverso ||
+          owRaw == 'yes' ||
+          owRaw == 'true' ||
+          owRaw == '1' ||
+          juncRaw == 'roundabout' ||
+          juncRaw == 'circular';
+
+      final geometriaRaw = <LatLng>[];
       for (final pt in rawCoords) {
         final pair = pt as List<dynamic>;
-        geometria.add(LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble()));
+        geometriaRaw.add(LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble()));
+      }
+      final geometria = esOnewayInverso ? geometriaRaw.reversed.toList() : geometriaRaw;
+      if (esOnewayInverso) {
+        final tmp = u;
+        u = v;
+        v = tmp;
       }
 
       double metros = (props['metros'] as num?)?.toDouble() ?? 0.0;
@@ -528,6 +546,7 @@ class GrafoVialPuno extends ChangeNotifier {
         estaBloqueada: bloqueada,
         geometria: geometria,
         esCatastro: flagCatastro,
+        flags: esOneway ? 1 : 0,
       );
 
       _calles.add(calle);
@@ -1993,6 +2012,57 @@ class GrafoVialPuno extends ChangeNotifier {
     _mallaDebugGeoJson = nextMalla;
     _nodosDebugGeoJson = nextNodos;
     notifyListeners();
+  }
+
+  /// Actualiza la capa GeoJSON de calles de un solo sentido reales (`tipo_capa = 6` C++).
+  Future<void> refrescarOnewayBboxAsync(
+    GeoBounds bounds, {
+    bool habilitar = true,
+  }) async {
+    if (!habilitar) {
+      if (_onewayGeoJson.contains('"Feature"')) {
+        _onewayGeoJson = '{"type":"FeatureCollection","features":[]}';
+        if (!_disposed) notifyListeners();
+      }
+      return;
+    }
+
+    if (_usarIsolate) {
+      final ow = await _isolateClient.exportarGeoJsonCapa(
+        6,
+        minLat: bounds.south,
+        minLon: bounds.west,
+        maxLat: bounds.north,
+        maxLon: bounds.east,
+        maxItems: 1500,
+      );
+      if (_disposed) return;
+      _onewayGeoJson = ow.isNotEmpty ? ow : '{"type":"FeatureCollection","features":[]}';
+      notifyListeners();
+      return;
+    }
+
+    // Fallback en memoria (tests unitarios sin binario nativo)
+    final feats = <Map<String, Object?>>[];
+    for (final c in _calles) {
+      if (!c.esSentidoUnico) continue;
+      final pts = geometriaDeCalle(c);
+      if (pts.length < 2) continue;
+      final dentro = pts.any(bounds.contains);
+      if (!dentro) continue;
+      feats.add({
+        'type': 'Feature',
+        'properties': {'jiron': c.nombreJiron},
+        'geometry': {
+          'type': 'LineString',
+          'coordinates': [
+            for (final pt in pts) [pt.longitude, pt.latitude],
+          ],
+        },
+      });
+    }
+    _onewayGeoJson = jsonEncode({'type': 'FeatureCollection', 'features': feats});
+    if (!_disposed) notifyListeners();
   }
 
   /// Crea o reutiliza un nodo (esquina o parada virtual exacta sobre la cuadra) en modo síncrono/test.

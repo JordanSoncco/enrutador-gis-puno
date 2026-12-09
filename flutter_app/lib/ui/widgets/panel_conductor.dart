@@ -243,9 +243,9 @@ class _PanelConductorState extends State<PanelConductor> {
                           ? '${_formatearEtaSegs(durSegs, metros, widget.modoTransporte)} • ${ModoTransporte.formatearDistancia(metros)}'
                           : (tieneInalcanzables
                               ? 'Sin paso disponible'
-                              : (widget.origenSeleccionado == null
-                                  ? 'Explorar Puno'
-                                  : 'Elige tu destino')),
+                              : (widget.modoRepartidor
+                                  ? 'Modo Reparto'
+                                  : 'Explorar Puno')),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
@@ -342,55 +342,48 @@ class _PanelConductorState extends State<PanelConductor> {
 
         const SizedBox(height: 10),
 
-        // Selector dedicado de Modo Repartidor (Múltiples Paradas)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: widget.modoRepartidor ? p.acentoRuta.withValues(alpha: 0.14) : p.superficie,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: widget.modoRepartidor ? p.acentoRuta : p.divisor,
+        // Banner/switch de Modo Repartidor visible únicamente cuando el usuario lo activó desde Menú (☰)
+        if (widget.modoRepartidor)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: p.acentoRuta.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: p.acentoRuta),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.local_shipping_outlined, size: 18, color: p.acentoRuta),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Modo Repartidor (Múltiples Paradas)',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: p.textoPrincipal,
+                        ),
+                      ),
+                      Text(
+                        totalReparto > 0
+                            ? '${widget.entregasCompletadas.length} de $totalReparto entregadas'
+                            : 'Agrega 2..N paradas respetando vías de un sentido',
+                        style: TextStyle(fontSize: 11, color: p.textoSecundario),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch.adaptive(
+                  value: widget.modoRepartidor,
+                  onChanged: widget.onModoRepartidorChanged,
+                  activeThumbColor: p.acentoRuta,
+                ),
+              ],
             ),
           ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.local_shipping_outlined,
-                size: 18,
-                color: widget.modoRepartidor ? p.acentoRuta : p.textoSecundario,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Modo Repartidor (Múltiples Paradas)',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: p.textoPrincipal,
-                      ),
-                    ),
-                    Text(
-                      widget.modoRepartidor
-                          ? (totalReparto > 0
-                              ? '${widget.entregasCompletadas.length} de $totalReparto entregadas'
-                              : 'Agrega 2..N paradas respetando vías de un sentido')
-                          : 'Navegación normal de un punto a otro',
-                      style: TextStyle(fontSize: 11, color: p.textoSecundario),
-                    ),
-                  ],
-                ),
-              ),
-              Switch.adaptive(
-                value: widget.modoRepartidor,
-                onChanged: widget.onModoRepartidorChanged,
-                activeThumbColor: p.acentoRuta,
-              ),
-            ],
-          ),
-        ),
 
         if (!widget.modoRepartidor && widget.rutaResultado.alternativa != null) ...[
           const SizedBox(height: 8),
@@ -636,6 +629,32 @@ class _PanelConductorState extends State<PanelConductor> {
           ),
           const SizedBox(height: 6),
         ],
+
+        // Botón discreto "+ Agregar parada" durante previsualización de ruta A -> B
+        if (!widget.modoRepartidor && tieneParadas)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('panel_btn_agregar_parada_discreto'),
+              onPressed: () {
+                widget.onModoRepartidorChanged?.call(true);
+                widget.onAbrirAgregarParada();
+              },
+              icon: Icon(Icons.add_circle_outline_rounded, size: 17, color: p.acentoPrimario),
+              label: Text(
+                '+ Agregar parada',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.acentoPrimario,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ),
 
         // Botón + Agregar parada y Optimizador de carga (Mochila C++20) en Modo Repartidor
         if (widget.modoRepartidor) ...[

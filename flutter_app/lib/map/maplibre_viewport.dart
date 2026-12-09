@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:maplibre/maplibre.dart';
 
 import '../core/geo_utils.dart';
+import 'map_sprite_generator.dart';
 import 'map_style_builder.dart';
 import 'mapa_viewport_adapter.dart';
 
@@ -24,6 +25,7 @@ class MapLibreViewportWidget extends StatefulWidget {
   final void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged;
   final void Function(double bearing, double pitch)? onOrientationChanged;
   final ValueChanged<LatLng>? onHover;
+  final MapaOverlayBuilder? mapOverlayBuilder;
 
   const MapLibreViewportWidget({
     super.key,
@@ -41,6 +43,7 @@ class MapLibreViewportWidget extends StatefulWidget {
     required this.onCameraChanged,
     this.onOrientationChanged,
     this.onHover,
+    this.mapOverlayBuilder,
   });
 
   @override
@@ -60,6 +63,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcPaving = 'puno_paving_src';
   static const String _srcEnergy = 'puno_energy_src';
   static const String _srcPois = 'puno_pois_src';
+  static const String _srcOneway = 'puno_oneway_src';
 
   static const String _lyrDebugMesh = 'debug_mesh_layer';
   static const String _lyrDebugNodes = 'debug_nodes_layer';
@@ -80,8 +84,8 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrStopsCircle = 'stops_circle_layer';
   static const String _lyrStopsLabel = 'stops_label_layer';
   static const String _lyrGpsHeading = 'gps_heading_layer';
-  static const String _lyrPoisCircle = 'pois_circle_layer';
-  static const String _lyrPoisLabel = 'pois_label_layer';
+  static const String _lyrOnewayArrows = 'oneway_arrows_layer';
+  static const String _lyrPoisSymbol = 'pois_symbol_layer';
 
   MapController? _mapCtrl;
   StyleController? _styleCtrl;
@@ -137,6 +141,9 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   }
 
   Future<void> _registrarFuentesYCapas(StyleController style, MapaCapasSnapshot c) async {
+    await MapSpriteGenerator.registrarTodosEnEstilo(style);
+    if (!mounted || _styleCtrl != style) return;
+
     await style.sources.add(GeoJsonSource.data(
       id: _srcDebugMesh,
       data: GeoJsonData.text(c.mallaDebugGeoJson),
@@ -184,6 +191,10 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.sources.add(GeoJsonSource.data(
       id: _srcPois,
       data: GeoJsonData.json(c.poisGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcOneway,
+      data: GeoJsonData.text(c.onewayGeoJson),
     ));
 
     await style.layers.add(LineStyleLayer(
@@ -370,26 +381,36 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     ));
 
     final modoClaroOverlay = _estiloEfectivo == EstiloMapa.claro;
-    await style.layers.add(CircleStyleLayer(
-      id: _lyrPoisCircle,
-      sourceId: _srcPois,
-      minZoom: 13.0,
-      radius: Expression.get('radius').asNumber([const Literal(6.0)]),
-      color: Expression.get('color').convertToColor([const Literal(Color(0xFF10B981))]),
-      strokeColor: const Literal(Colors.white),
-      strokeWidth: const Literal(1.8),
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrOnewayArrows,
+      sourceId: _srcOneway,
+      minZoom: 15.0,
+      placement: const Literal(SymbolPlacement.line),
+      spacing: const Literal(55.0),
+      iconImage: const Literal(MapSpriteGenerator.arrowSpriteId),
+      iconSize: const Literal(1.0),
+      iconRotationAlignment: const Literal(IconRotationAlignment.map),
+      iconKeepUpright: const Literal(false),
+      iconAllowOverlap: const Literal(false),
+      iconIgnorePlacement: const Literal(false),
     ));
     await style.layers.add(SymbolStyleLayer(
-      id: _lyrPoisLabel,
+      id: _lyrPoisSymbol,
       sourceId: _srcPois,
-      minZoom: 14.5,
+      minZoom: 13.0,
+      iconImage: Expression.get('icon_id').asString([const Literal('poi_default')]),
+      iconSize: Expression.get('icon_scale').asNumber([const Literal(1.0)]),
+      iconAllowOverlap: const Literal(false),
+      textOptional: const Literal(true),
       textField: Expression.get('name').asString([const Literal('')]),
       textSize: const Literal(10.5),
+      textMaxWidth: const Literal(8.5),
       textFont: const Literal(<String>['Noto Sans Regular']),
-      textOffset: const Literal(Offset(0.0, 1.35)),
+      textAnchor: const Literal(TextAnchor.top),
+      textOffset: const Literal(Offset(0.0, 0.9)),
       textColor: Literal(modoClaroOverlay ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
-      textHaloColor: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF0F172A)),
-      textHaloWidth: const Literal(1.5),
+      textHaloColor: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF0F1115)),
+      textHaloWidth: const Literal(1.6),
     ));
   }
 
@@ -401,6 +422,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       await style.sources.updateGeoJsonData(_srcAltRoute, GeoJsonData.json(c.rutaAlternativaGeoJson));
       await style.sources.updateGeoJsonData(_srcStops, GeoJsonData.json(c.marcadoresGeoJson));
       await style.sources.updateGeoJsonData(_srcPois, GeoJsonData.json(c.poisGeoJson));
+      await style.sources.updateGeoJsonData(_srcOneway, GeoJsonData.text(c.onewayGeoJson));
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
       await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));
@@ -517,6 +539,28 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
           ev.reason == CameraChangeReason.gesture,
         );
       },
+      children: [
+        if (widget.mapOverlayBuilder != null)
+          Builder(
+            builder: (ctx) {
+              final ctrl = MapController.maybeOf(ctx);
+              CameraPosition.maybeOf(ctx);
+              return widget.mapOverlayBuilder!(
+                ctx,
+                (pt) {
+                  if (ctrl == null) return null;
+                  try {
+                    return ctrl.toScreenLocation(
+                      Geographic(lon: pt.longitude, lat: pt.latitude),
+                    );
+                  } catch (_) {
+                    return null;
+                  }
+                },
+              );
+            },
+          ),
+      ],
     );
   }
 }
