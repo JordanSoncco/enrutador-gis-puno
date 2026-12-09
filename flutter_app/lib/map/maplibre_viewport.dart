@@ -59,6 +59,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrDebugNodes = 'debug_nodes_layer';
   static const String _lyrCadastreCasing = 'cadastre_streets_casing';
   static const String _lyrCadastre = 'cadastre_streets_layer';
+  static const String _lyrCadastreLabel = 'cadastre_streets_label';
   static const String _lyrBlockedCasing = 'blocked_streets_casing';
   static const String _lyrBlocked = 'blocked_streets_layer';
   static const String _lyrMst = 'mst_layer';
@@ -193,6 +194,21 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       join: const Literal(LineJoin.round),
       color: const Literal(Color(0xFF9333EA)),
       width: const Literal(4.8),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrCadastreLabel,
+      sourceId: _srcCadastre,
+      minZoom: 14,
+      placement: const Literal(SymbolPlacement.line),
+      spacing: const Literal(200.0),
+      textField: Expression.get('jiron').asString([const Literal('')]),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textSize: const Literal(11.5),
+      textRotationAlignment: const Literal(TextRotationAlignment.map),
+      textMaxAngle: const Literal(30.0),
+      textColor: Literal(widget.esOscuro ? const Color(0xFFF3E8FF) : const Color(0xFF4C1D95)),
+      textHaloColor: Literal(widget.esOscuro ? const Color(0xFF0F172A) : Colors.white),
+      textHaloWidth: const Literal(1.5),
     ));
 
     await style.layers.add(LineStyleLayer(

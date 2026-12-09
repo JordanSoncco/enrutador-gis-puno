@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -59,5 +62,28 @@ void main() {
     );
     final mFeatures = markers['features'] as List;
     expect(mFeatures.length, 2);
+  });
+
+  test('estilos vectoriales oscuro y claro incluyen capas symbol de calles y POIs', () {
+    for (final path in const [
+      'assets/styles/puno_vector_dark.json',
+      'assets/styles/puno_vector_light.json',
+    ]) {
+      final raw = File(path).readAsStringSync();
+      final jsonStyle = jsonDecode(raw) as Map<String, dynamic>;
+      final layers = (jsonStyle['layers'] as List).cast<Map<String, dynamic>>();
+      final byId = {for (final l in layers) l['id'] as String: l};
+
+      for (final id in const ['osm_road_major_label', 'osm_road_minor_label']) {
+        final layer = byId[id];
+        expect(layer, isNotNull, reason: 'Falta $id en $path');
+        expect(layer!['type'], 'symbol');
+        expect(layer['source-layer'], 'roads');
+        final layout = layer['layout'] as Map<String, dynamic>;
+        expect(layout['symbol-placement'], 'line');
+      }
+
+      expect(byId['pois_label'], isNotNull);
+    }
   });
 }
