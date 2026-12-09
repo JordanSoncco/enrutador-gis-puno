@@ -191,6 +191,7 @@ class MapStyleBuilder {
     required List<int> inalcanzables,
     required Set<int> esquinasBloqueadas,
     LatLng? ubicacionGps,
+    double? rumboGpsGrados,
     LatLng? anclaNuevaCalle,
   }) {
     final features = <Map<String, Object?>>[];
@@ -202,6 +203,7 @@ class MapStyleBuilder {
       required Color color,
       required double radius,
       int? nodeId,
+      double? heading,
     }) {
       final hex = '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
       features.add({
@@ -212,6 +214,7 @@ class MapStyleBuilder {
           'color': hex,
           'radius': radius,
           'node_id': ?nodeId,
+          'heading': ?heading,
         },
         'geometry': {
           'type': 'Point',
@@ -228,6 +231,16 @@ class MapStyleBuilder {
         color: const Color(0xFF2E7DF6),
         radius: 8.5,
       );
+      if (rumboGpsGrados != null && rumboGpsGrados.isFinite) {
+        addPoint(
+          pt: ubicacionGps,
+          kind: 'gps_heading',
+          label: '▲',
+          color: const Color(0xFF1D4ED8),
+          radius: 0.0,
+          heading: rumboGpsGrados,
+        );
+      }
     }
 
     for (final idBloq in esquinasBloqueadas) {

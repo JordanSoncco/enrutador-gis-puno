@@ -12,6 +12,7 @@ enum EstadoUbicacionGps {
   buscando,
   centrado,
   siguiendo,
+  siguiendoConBrujula,
   servicioDesactivado,
   permisoDenegado,
   permisoDenegadoPermanente,

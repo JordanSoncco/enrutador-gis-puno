@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/geo_utils.dart';
 import '../../core/gestor_mapa_offline.dart';
 import '../../core/grafo_vial_puno.dart';
+import '../../core/servicio_brujula.dart';
 import '../../core/servicio_ubicacion.dart';
 import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
@@ -21,6 +22,7 @@ import '../../map/mapa_viewport_adapter.dart';
 import '../../map/maplibre_viewport.dart';
 import '../../models/modo_transporte.dart';
 import '../theme/tema_organic.dart';
+import '../widgets/boton_brujula.dart';
 import '../widgets/panel_conductor.dart';
 import '../widgets/panel_demostracion.dart';
 import '../widgets/panel_municipal.dart';
@@ -78,6 +80,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   EstadoUbicacionGps _estadoGps = EstadoUbicacionGps.inactivo;
   LecturaGps? _lecturaGpsActual;
   StreamSubscription<LecturaGps>? _subGps;
+  StreamSubscription<double>? _subBrujula;
+  double _bearingCamara = 0.0;
+  double? _rumboDispositivoGrados;
   Timer? _debounceCamara;
   GeoBounds _boundsVisiblesCache = GeoBounds.punoRegion;
   double _zoomActualCache = 14.8;
@@ -98,12 +103,14 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     _grafo.addListener(_onGrafoChanged);
     GestorMapaOffline.instance.addListener(_onGrafoChanged);
     unawaited(ServicioUbicacion.inicializarPoligonoPuno());
+    _iniciarStreamBrujula();
   }
 
   @override
   void dispose() {
     _debounceCamara?.cancel();
     _subGps?.cancel();
+    _subBrujula?.cancel();
     GestorMapaOffline.instance.removeListener(_onGrafoChanged);
     _grafo.removeListener(_onGrafoChanged);
     if (_poseeGrafo) {
@@ -656,7 +663,24 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     }
 
     if (_estadoGps == EstadoUbicacionGps.siguiendo && _lecturaGpsActual != null) {
-      _moverCamaraSegura(_lecturaGpsActual!.posicion, 17.0);
+      setState(() => _estadoGps = EstadoUbicacionGps.siguiendoConBrujula);
+      final rumbo = _rumboDispositivoGrados ?? _lecturaGpsActual!.rumboGrados ?? _bearingCamara;
+      unawaited(_viewport?.animateTo(
+        center: _lecturaGpsActual!.posicion,
+        zoom: 17.2,
+        bearing: rumbo,
+      ));
+      _mostrarNotificacionMapa('Seguimiento con rotación por brújula', esAlerta: false);
+      return;
+    }
+
+    if (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula && _lecturaGpsActual != null) {
+      setState(() => _estadoGps = EstadoUbicacionGps.centrado);
+      unawaited(_viewport?.animateTo(
+        center: _lecturaGpsActual!.posicion,
+        zoom: 16.8,
+        bearing: 0.0,
+      ));
       return;
     }
 
@@ -692,18 +716,59 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     }
   }
 
+  void _iniciarStreamBrujula() {
+    _subBrujula?.cancel();
+    _subBrujula = ServicioBrujula.flujoAzimutGrados.listen((azimut) {
+      if (!mounted) return;
+      final cambioSignificativo = _rumboDispositivoGrados == null ||
+          (_rumboDispositivoGrados! - azimut).abs() >= 2.0;
+      if (!cambioSignificativo) return;
+      setState(() => _rumboDispositivoGrados = azimut);
+      if (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula &&
+          _lecturaGpsActual != null &&
+          ServicioUbicacion.estaEnRegionPuno(_lecturaGpsActual!.posicion)) {
+        unawaited(_viewport?.animateTo(
+          bearing: azimut,
+          duration: const Duration(milliseconds: 160),
+        ));
+      }
+    }, onError: (_) {});
+  }
+
+  void _restablecerNorteMapa() {
+    if (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula) {
+      setState(() => _estadoGps = EstadoUbicacionGps.siguiendo);
+    }
+    setState(() => _bearingCamara = 0.0);
+    unawaited(_viewport?.animateTo(
+      bearing: 0.0,
+      pitch: _navegacionActiva ? 50.0 : 0.0,
+    ));
+  }
+
   void _iniciarStreamSeguimientoGps() {
     _subGps?.cancel();
     try {
       _subGps = ServicioUbicacion.flujoUbicacion().listen((lectura) {
         if (!mounted) return;
         setState(() => _lecturaGpsActual = lectura);
-        if ((_estadoGps == EstadoUbicacionGps.siguiendo || _navegacionActiva) &&
+        if ((_estadoGps == EstadoUbicacionGps.siguiendo ||
+                _estadoGps == EstadoUbicacionGps.siguiendoConBrujula ||
+                _navegacionActiva) &&
             ServicioUbicacion.estaEnRegionPuno(lectura.posicion)) {
-          _moverCamaraSegura(
-            lectura.posicion,
-            (_viewport?.zoom ?? 16.5).clamp(15.5, 18.0),
-          );
+          if (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula) {
+            final rumbo = _rumboDispositivoGrados ?? lectura.rumboGrados;
+            unawaited(_viewport?.animateTo(
+              center: lectura.posicion,
+              zoom: (_viewport?.zoom ?? 17.0).clamp(15.5, 18.0),
+              bearing: rumbo,
+            ));
+          } else {
+            _moverCamaraSegura(
+              lectura.posicion,
+              (_viewport?.zoom ?? 16.5).clamp(15.5, 18.0),
+            );
+          }
         }
       }, onError: (_) {});
     } catch (_) {}
@@ -782,7 +847,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   }
 
   void _onCameraChanged(LatLng center, double zoom, GeoBounds bounds, bool byGesture) {
-    if (byGesture && _estadoGps == EstadoUbicacionGps.siguiendo) {
+    if (byGesture &&
+        (_estadoGps == EstadoUbicacionGps.siguiendo ||
+            _estadoGps == EstadoUbicacionGps.siguiendoConBrujula)) {
       setState(() => _estadoGps = EstadoUbicacionGps.centrado);
     }
     _boundsVisiblesCache = bounds;
@@ -1081,6 +1148,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         inalcanzables: _grafo.rutaResultado.inalcanzables,
         esquinasBloqueadas: _grafo.esquinasBloqueadas,
         ubicacionGps: _lecturaGpsActual?.posicion,
+        rumboGpsGrados: _rumboDispositivoGrados ?? _lecturaGpsActual?.rumboGrados,
         anclaNuevaCalle: _engancheInicioNuevaCalle?.posicion,
       ),
       previewGeoJson: MapStyleBuilder.construirPreviewGeoJson(
@@ -1159,6 +1227,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             onTap: _onMapaTap,
                             onSecondaryOrLongTap: _onMapaSecondaryTap,
                             onCameraChanged: _onCameraChanged,
+                            onOrientationChanged: (b, _) {
+                              if ((b - _bearingCamara).abs() >= 0.6 && mounted) {
+                                setState(() => _bearingCamara = b);
+                              }
+                            },
                             onHover: _onHoverMapa,
                           )
                         : MapLibreViewportWidget(
@@ -1173,6 +1246,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             onTap: _onMapaTap,
                             onSecondaryOrLongTap: _onMapaSecondaryTap,
                             onCameraChanged: _onCameraChanged,
+                            onOrientationChanged: (b, _) {
+                              if ((b - _bearingCamara).abs() >= 0.6 && mounted) {
+                                setState(() => _bearingCamara = b);
+                              }
+                            },
                             onHover: _onHoverMapa,
                           ),
                   ),
@@ -1267,6 +1345,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                BotonBrujula(
+                                  bearingGrados: _bearingCamara,
+                                  onResetNorte: _restablecerNorteMapa,
+                                ),
+                                const SizedBox(height: 10),
                                 _buildCircularFloatingButton(
                                   p: p,
                                   icon: Icons.add_rounded,
@@ -1285,12 +1368,15 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                   p: p,
                                   icon: _estadoGps == EstadoUbicacionGps.buscando
                                       ? Icons.hourglass_top_rounded
-                                      : (_estadoGps == EstadoUbicacionGps.siguiendo
-                                          ? Icons.navigation_rounded
-                                          : Icons.my_location_rounded),
+                                      : (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula
+                                          ? Icons.explore_rounded
+                                          : (_estadoGps == EstadoUbicacionGps.siguiendo
+                                              ? Icons.gps_fixed_rounded
+                                              : Icons.my_location_rounded)),
                                   tooltip: 'Mi Ubicación GPS',
                                   activo: _estadoGps == EstadoUbicacionGps.centrado ||
-                                      _estadoGps == EstadoUbicacionGps.siguiendo,
+                                      _estadoGps == EstadoUbicacionGps.siguiendo ||
+                                      _estadoGps == EstadoUbicacionGps.siguiendoConBrujula,
                                   onTap: _onBotonMiUbicacionTap,
                                 ),
                               ],

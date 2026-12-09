@@ -40,9 +40,19 @@ class MapaCapasSnapshot {
 abstract interface class MapaViewportController {
   LatLng get center;
   double get zoom;
+  double get bearing;
+  double get pitch;
   GeoBounds get visibleBounds;
 
   Future<void> moveTo(LatLng center, double zoom);
+  Future<void> animateTo({
+    LatLng? center,
+    double? zoom,
+    double? bearing,
+    double? pitch,
+    Duration duration = const Duration(milliseconds: 350),
+  });
+  Offset? toScreenLocation(LatLng point);
   Future<void> fitBounds(GeoBounds bounds, {EdgeInsets padding = const EdgeInsets.all(48)});
   Future<void> zoomBy(double delta);
   Future<void> aplicarCapas(MapaCapasSnapshot snapshot);
@@ -61,12 +71,15 @@ typedef MapaViewportBuilder = Widget Function({
   required ValueChanged<LatLng> onTap,
   required ValueChanged<LatLng> onSecondaryOrLongTap,
   required void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged,
+  void Function(double bearing, double pitch)? onOrientationChanged,
   ValueChanged<LatLng>? onHover,
 });
 
 class FakeMapaViewportController implements MapaViewportController {
   LatLng _center;
   double _zoom;
+  double _bearing = 0.0;
+  double _pitch = 0.0;
   GeoBounds _bounds;
   MapaCapasSnapshot? ultimaInstantanea;
   int actualizacionesCapas = 0;
@@ -84,6 +97,12 @@ class FakeMapaViewportController implements MapaViewportController {
   double get zoom => _zoom;
 
   @override
+  double get bearing => _bearing;
+
+  @override
+  double get pitch => _pitch;
+
+  @override
   GeoBounds get visibleBounds => _bounds;
 
   @override
@@ -97,6 +116,29 @@ class FakeMapaViewportController implements MapaViewportController {
       east: center.longitude + 0.02,
     );
   }
+
+  @override
+  Future<void> animateTo({
+    LatLng? center,
+    double? zoom,
+    double? bearing,
+    double? pitch,
+    Duration duration = const Duration(milliseconds: 350),
+  }) async {
+    if (center != null) {
+      await moveTo(center, zoom ?? _zoom);
+    } else if (zoom != null) {
+      _zoom = zoom;
+    }
+    if (bearing != null) _bearing = bearing;
+    if (pitch != null) _pitch = pitch;
+  }
+
+  @override
+  Offset? toScreenLocation(LatLng point) => Offset(
+        180.0 + (point.longitude - _center.longitude) * 10000.0,
+        320.0 - (point.latitude - _center.latitude) * 10000.0,
+      );
 
   @override
   Future<void> fitBounds(
@@ -133,6 +175,7 @@ Widget fakeMapaViewportBuilder({
   required ValueChanged<LatLng> onTap,
   required ValueChanged<LatLng> onSecondaryOrLongTap,
   required void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged,
+  void Function(double bearing, double pitch)? onOrientationChanged,
   ValueChanged<LatLng>? onHover,
 }) {
   return _FakeMapaViewportWidget(

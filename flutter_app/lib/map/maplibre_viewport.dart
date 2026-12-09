@@ -21,6 +21,7 @@ class MapLibreViewportWidget extends StatefulWidget {
   final ValueChanged<LatLng> onTap;
   final ValueChanged<LatLng> onSecondaryOrLongTap;
   final void Function(LatLng center, double zoom, GeoBounds bounds, bool byGesture) onCameraChanged;
+  final void Function(double bearing, double pitch)? onOrientationChanged;
   final ValueChanged<LatLng>? onHover;
 
   const MapLibreViewportWidget({
@@ -36,6 +37,7 @@ class MapLibreViewportWidget extends StatefulWidget {
     required this.onTap,
     required this.onSecondaryOrLongTap,
     required this.onCameraChanged,
+    this.onOrientationChanged,
     this.onHover,
   });
 
@@ -71,6 +73,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrStopsHalo = 'stops_halo_layer';
   static const String _lyrStopsCircle = 'stops_circle_layer';
   static const String _lyrStopsLabel = 'stops_label_layer';
+  static const String _lyrGpsHeading = 'gps_heading_layer';
 
   MapController? _mapCtrl;
   StyleController? _styleCtrl;
@@ -289,6 +292,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.layers.add(CircleStyleLayer(
       id: _lyrStopsCircle,
       sourceId: _srcStops,
+      filter: Expression.notEqual(Expression.get('kind'), const Literal('gps_heading')),
       radius: Expression.get('radius').asNumber([const Literal(10.0)]),
       color: Expression.get('color').convertToColor([const Literal(Color(0xFF2E7DF6))]),
       strokeColor: const Literal(Colors.white),
@@ -297,10 +301,27 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.layers.add(SymbolStyleLayer(
       id: _lyrStopsLabel,
       sourceId: _srcStops,
+      filter: Expression.notEqual(Expression.get('kind'), const Literal('gps_heading')),
       textField: Expression.get('label').asString([const Literal('')]),
       textSize: const Literal(11.5),
       textFont: const Literal(<String>['Noto Sans Regular']),
       textColor: const Literal(Colors.white),
+      textAllowOverlap: const Literal(true),
+      textIgnorePlacement: const Literal(true),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrGpsHeading,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('gps_heading')),
+      textField: const Literal('▲'),
+      textSize: const Literal(13.5),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textColor: const Literal(Color(0xFF1D4ED8)),
+      textHaloColor: const Literal(Colors.white),
+      textHaloWidth: const Literal(1.6),
+      textOffset: const Literal(Offset(0.0, -1.1)),
+      textRotate: Expression.get('heading').asNumber([const Literal(0.0)]),
+      textRotationAlignment: const Literal(TextRotationAlignment.map),
       textAllowOverlap: const Literal(true),
       textIgnorePlacement: const Literal(true),
     ));
@@ -409,6 +430,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       onCameraMove: (ev) {
         final ctrl = _mapCtrl;
         if (ctrl == null) return;
+        widget.onOrientationChanged?.call(ev.camera.bearing, ev.camera.pitch);
         widget.onCameraChanged(
           _toLatLng(ev.camera.center),
           ev.camera.zoom,
@@ -419,6 +441,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       onCameraMoveEnd: (ev) {
         final ctrl = _mapCtrl;
         if (ctrl == null) return;
+        widget.onOrientationChanged?.call(ev.camera.bearing, ev.camera.pitch);
         widget.onCameraChanged(
           _toLatLng(ev.camera.center),
           ev.camera.zoom,
@@ -453,6 +476,12 @@ class _MapLibreControllerAdapter implements MapaViewportController {
   double get zoom => controller.getCamera().zoom;
 
   @override
+  double get bearing => controller.getCamera().bearing;
+
+  @override
+  double get pitch => controller.getCamera().pitch;
+
+  @override
   GeoBounds get visibleBounds {
     final b = controller.getVisibleBounds();
     return GeoBounds(south: b.south, west: b.west, north: b.north, east: b.east);
@@ -466,6 +495,36 @@ class _MapLibreControllerAdapter implements MapaViewportController {
         zoom: zoom.clamp(minZoom, maxZoom),
       ),
     );
+  }
+
+  @override
+  Future<void> animateTo({
+    LatLng? center,
+    double? zoom,
+    double? bearing,
+    double? pitch,
+    Duration duration = const Duration(milliseconds: 350),
+  }) {
+    return controller.animateCamera(
+      CameraUpdate.position(
+        center: center == null ? null : Geographic(lon: center.longitude, lat: center.latitude),
+        zoom: zoom?.clamp(minZoom, maxZoom),
+        bearing: bearing,
+        pitch: pitch,
+      ),
+      animation: CameraAnimation.ease(duration: duration),
+    );
+  }
+
+  @override
+  Offset? toScreenLocation(LatLng point) {
+    try {
+      return controller.toScreenLocation(
+        Geographic(lon: point.longitude, lat: point.latitude),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
