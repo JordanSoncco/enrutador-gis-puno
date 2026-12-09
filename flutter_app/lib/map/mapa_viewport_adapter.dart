@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../core/geo_utils.dart';
+import 'map_style_builder.dart';
 
 /// Instantánea inmutable de todas las capas GPU a renderizar en el visor cartográfico.
 class MapaCapasSnapshot {
@@ -17,6 +18,7 @@ class MapaCapasSnapshot {
   final String mstGeoJson;
   final String asfaltadoGeoJson;
   final String energiaGeoJson;
+  final Map<String, Object?> poisGeoJson;
   final bool mostrarMalla;
   final bool mostrarNodos;
 
@@ -33,6 +35,7 @@ class MapaCapasSnapshot {
     this.mstGeoJson = '{"type":"FeatureCollection","features":[]}',
     this.asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}',
     this.energiaGeoJson = '{"type":"FeatureCollection","features":[]}',
+    this.poisGeoJson = const {'type': 'FeatureCollection', 'features': <Object?>[]},
     required this.mostrarMalla,
     required this.mostrarNodos,
   });
@@ -63,6 +66,7 @@ abstract interface class MapaViewportController {
 typedef MapaViewportBuilder = Widget Function({
   required BuildContext context,
   required bool esOscuro,
+  EstiloMapa? estiloMapa,
   required LatLng centroInicial,
   required double zoomInicial,
   required double minZoom,
@@ -167,6 +171,7 @@ class FakeMapaViewportController implements MapaViewportController {
 Widget fakeMapaViewportBuilder({
   required BuildContext context,
   required bool esOscuro,
+  EstiloMapa? estiloMapa,
   required LatLng centroInicial,
   required double zoomInicial,
   required double minZoom,

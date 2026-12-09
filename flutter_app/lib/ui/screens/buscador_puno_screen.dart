@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/engine/routing_isolate.dart';
 import '../../core/grafo_vial_puno.dart';
+import '../../features/pois/poi_model.dart';
+import '../../features/pois/poi_repository.dart';
 import '../../features/search/search_service.dart';
 import '../../models/esquina_node.dart';
 import '../theme/tema_organic.dart';
@@ -12,6 +14,7 @@ enum AccionBusqueda {
   agregarParada,
   centrarJiron,
   centrarPunto,
+  seleccionarPoi,
 }
 
 class ResultadoBusquedaPuno {
@@ -19,23 +22,27 @@ class ResultadoBusquedaPuno {
   final EsquinaNode? esquina;
   final String? jiron;
   final SearchHit? hit;
+  final PoiPlace? poi;
 
   const ResultadoBusquedaPuno({
     required this.accion,
     this.esquina,
     this.jiron,
     this.hit,
+    this.poi,
   });
 }
 
 class BuscadorPunoScreen extends StatefulWidget {
   final GrafoVialPuno grafo;
   final bool modoAgregarParadaDirecto;
+  final PoiRepository? poiRepository;
 
   const BuscadorPunoScreen({
     super.key,
     required this.grafo,
     this.modoAgregarParadaDirecto = false,
+    this.poiRepository,
   });
 
   @override
@@ -45,20 +52,34 @@ class BuscadorPunoScreen extends StatefulWidget {
 class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
   final TextEditingController _ctrl = TextEditingController();
   late final PunoSearchService _searchService;
+  late final PoiRepository _poiRepo;
+  late final bool _poseePoiRepo;
   String _query = '';
   bool _buscando = false;
+  PoiCategoria? _categoriaSeleccionada;
   SearchBatchResult _resultado = const SearchBatchResult(hits: [], queryUs: 0.0);
+  List<PoiPlace> _poisResultados = const [];
 
   @override
   void initState() {
     super.initState();
     _searchService = PunoSearchService(widget.grafo);
+    if (widget.poiRepository != null) {
+      _poiRepo = widget.poiRepository!;
+      _poseePoiRepo = false;
+    } else {
+      _poiRepo = PoiRepository();
+      _poseePoiRepo = true;
+    }
     _cargarResultados('');
   }
 
   @override
   void dispose() {
     _searchService.dispose();
+    if (_poseePoiRepo) {
+      _poiRepo.cerrar();
+    }
     _ctrl.dispose();
     super.dispose();
   }
@@ -66,10 +87,20 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
   Future<void> _cargarResultados(String q) async {
     if (!mounted) return;
     setState(() => _buscando = true);
-    final res = await _searchService.buscar(q, kindMask: 7, limit: 40);
+    final resFut = _categoriaSeleccionada == null
+        ? _searchService.buscar(q, kindMask: 7, limit: 40)
+        : Future.value(const SearchBatchResult(hits: [], queryUs: 0.0));
+    final poisFut = _poiRepo.buscar(
+      query: q,
+      categoria: _categoriaSeleccionada,
+      limit: 35,
+    );
+    final res = await resFut;
+    final pois = await poisFut;
     if (!mounted) return;
     setState(() {
       _resultado = res;
+      _poisResultados = pois;
       _buscando = false;
     });
   }
@@ -84,10 +115,18 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
       kindMask: 7,
       limit: 40,
       delay: const Duration(milliseconds: 55),
-      onResults: (res) {
+      onResults: (res) async {
+        final pois = await _poiRepo.buscar(
+          query: v,
+          categoria: _categoriaSeleccionada,
+          limit: 35,
+        );
         if (!mounted) return;
         setState(() {
-          _resultado = res;
+          _resultado = _categoriaSeleccionada == null
+              ? res
+              : const SearchBatchResult(hits: [], queryUs: 0.0);
+          _poisResultados = pois;
           _buscando = false;
         });
       },
@@ -129,8 +168,8 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
           style: TextStyle(color: p.textoPrincipal, fontSize: 15),
           decoration: InputDecoration(
             hintText: widget.modoAgregarParadaDirecto
-                ? 'Buscar parada, ciudad o código catastral (ej. PUN-UTM-001)...'
-                : 'Buscar ciudad, jirón o COD_CAT en Puno (Bloom + B+Tree)...',
+                ? 'Buscar parada, plaza, mercado o calle...'
+                : 'Buscar lugares, jirones o servicios en Puno...',
             hintStyle: TextStyle(color: p.textoSecundario, fontSize: 13.5),
             border: InputBorder.none,
             suffixIcon: _query.isNotEmpty
@@ -150,35 +189,92 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: p.superficieElevada,
+              color: p.superficie,
               border: Border(bottom: BorderSide(color: p.divisor)),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.bolt_rounded, size: 14, color: p.acentoRuta),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _buscando
-                        ? 'Consultando Bloom Filter + B+Tree C++20...'
-                        : '${_resultado.hits.length} resultados en ${_resultado.queryUs.toStringAsFixed(1)} µs (Bloom O(1) + B+Tree h=${widget.grafo.estadisticasBusqueda.bplusHeight})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.textoSecundario),
-                  ),
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final cat in const [
+                    PoiCategoria.plaza,
+                    PoiCategoria.mercado,
+                    PoiCategoria.hospital,
+                    PoiCategoria.farmacia,
+                    PoiCategoria.universidad,
+                    PoiCategoria.colegio,
+                    PoiCategoria.restaurante,
+                    PoiCategoria.grifo,
+                    PoiCategoria.turismo,
+                  ]) ...[
+                    FilterChip(
+                      selected: _categoriaSeleccionada == cat,
+                      onSelected: (sel) {
+                        setState(() {
+                          _categoriaSeleccionada = sel ? cat : null;
+                        });
+                        _cargarResultados(_query);
+                      },
+                      avatar: Icon(
+                        cat.icono,
+                        size: 15,
+                        color: _categoriaSeleccionada == cat ? Colors.white : cat.color,
+                      ),
+                      label: Text(
+                        cat.etiqueta,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _categoriaSeleccionada == cat ? Colors.white : p.textoPrincipal,
+                        ),
+                      ),
+                      selectedColor: cat.color,
+                      backgroundColor: p.superficieElevada,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      side: BorderSide(
+                        color: _categoriaSeleccionada == cat ? cat.color : p.divisor,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
             ),
           ),
+          if (_buscando)
+            const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: ListenableBuilder(
               listenable: widget.grafo,
               builder: (context, _) {
+                final totalVacio = !_buscando &&
+                    _poisResultados.isEmpty &&
+                    lugares.isEmpty &&
+                    jirones.isEmpty &&
+                    catastroCodes.isEmpty;
                 return ListView(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   children: [
+                    if (_poisResultados.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                        child: Text(
+                          _categoriaSeleccionada != null
+                              ? '${_categoriaSeleccionada!.etiqueta.toUpperCase()} (${_poisResultados.length})'
+                              : 'LUGARES Y SERVICIOS (${_poisResultados.length})',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: p.acentoRuta,
+                          ),
+                        ),
+                      ),
+                      ..._poisResultados.map((poi) => _buildPoiTile(poi, p)),
+                    ],
                     if (catastroCodes.isNotEmpty) ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
@@ -224,15 +320,12 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
                       ),
                       ...jirones.map((h) => _buildJironTile(h, p)),
                     ],
-                    if (!_buscando &&
-                        lugares.isEmpty &&
-                        jirones.isEmpty &&
-                        catastroCodes.isEmpty)
+                    if (totalVacio)
                       Padding(
                         padding: const EdgeInsets.all(32),
                         child: Center(
                           child: Text(
-                            'No se encontraron vías, lugares ni códigos catastrales para "$_query".',
+                            'No se encontraron lugares ni calles para "$_query".',
                             style: TextStyle(color: p.textoSecundario, fontSize: 13.5),
                             textAlign: TextAlign.center,
                           ),
@@ -244,6 +337,46 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPoiTile(PoiPlace poi, PaletaOrganic p) {
+    return ListTile(
+      onTap: () {
+        Navigator.of(context).pop(
+          ResultadoBusquedaPuno(
+            accion: AccionBusqueda.seleccionarPoi,
+            poi: poi,
+          ),
+        );
+      },
+      leading: CircleAvatar(
+        radius: 17,
+        backgroundColor: poi.category.color.withValues(alpha: 0.16),
+        child: Icon(poi.category.icono, size: 18, color: poi.category.color),
+      ),
+      title: Text(
+        poi.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: p.textoPrincipal, fontSize: 13.5, fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        poi.address.isNotEmpty ? '${poi.category.etiqueta} • ${poi.address}' : poi.category.etiqueta,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: p.textoSecundario, fontSize: 11.5),
+      ),
+      trailing: _buildMiniBtn(
+        label: widget.modoAgregarParadaDirecto ? '+ Parada' : 'Ver',
+        color: poi.category.color,
+        onTap: () => Navigator.of(context).pop(
+          ResultadoBusquedaPuno(
+            accion: AccionBusqueda.seleccionarPoi,
+            poi: poi,
+          ),
+        ),
       ),
     );
   }

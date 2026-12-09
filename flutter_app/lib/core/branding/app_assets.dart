@@ -14,6 +14,7 @@ class AppBranding {
   static const String peruMacroPmtilesAsset = 'assets/data/peru_macro.pmtiles';
   static const String peruDepartamentosAsset = 'assets/data/peru_departamentos.geojson';
   static const String punoPolygonAsset = 'assets/data/puno_region.geojson';
+  static const String punoPoisDbAsset = 'assets/data/puno_pois.db';
 
   static Widget buildLogo({double size = 28, BorderRadius? borderRadius}) {
     return ClipRRect(

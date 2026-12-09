@@ -11,6 +11,7 @@ import 'mapa_viewport_adapter.dart';
 /// Adaptador nativo GPU (60 FPS) sobre `maplibre ^0.4.1` con `.pmtiles` y fuentes GeoJSON.
 class MapLibreViewportWidget extends StatefulWidget {
   final bool esOscuro;
+  final EstiloMapa? estiloMapa;
   final LatLng centroInicial;
   final double zoomInicial;
   final double minZoom;
@@ -27,6 +28,7 @@ class MapLibreViewportWidget extends StatefulWidget {
   const MapLibreViewportWidget({
     super.key,
     required this.esOscuro,
+    this.estiloMapa,
     required this.centroInicial,
     required this.zoomInicial,
     required this.minZoom,
@@ -57,6 +59,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcMst = 'puno_mst_src';
   static const String _srcPaving = 'puno_paving_src';
   static const String _srcEnergy = 'puno_energy_src';
+  static const String _srcPois = 'puno_pois_src';
 
   static const String _lyrDebugMesh = 'debug_mesh_layer';
   static const String _lyrDebugNodes = 'debug_nodes_layer';
@@ -77,6 +80,8 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrStopsCircle = 'stops_circle_layer';
   static const String _lyrStopsLabel = 'stops_label_layer';
   static const String _lyrGpsHeading = 'gps_heading_layer';
+  static const String _lyrPoisCircle = 'pois_circle_layer';
+  static const String _lyrPoisLabel = 'pois_label_layer';
 
   MapController? _mapCtrl;
   StyleController? _styleCtrl;
@@ -85,28 +90,36 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   bool _overlaysInicializados = false;
   late MapaCapasSnapshot _pendingCapas;
 
+  EstiloMapa get _estiloEfectivo =>
+      widget.estiloMapa ?? (widget.esOscuro ? EstiloMapa.oscuro : EstiloMapa.claro);
+
   @override
   void initState() {
     super.initState();
     _pendingCapas = widget.capas;
-    _cargarEstilo(widget.esOscuro);
+    _cargarEstilo(_estiloEfectivo);
   }
 
   @override
   void didUpdateWidget(covariant MapLibreViewportWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     _pendingCapas = widget.capas;
-    if (oldWidget.esOscuro != widget.esOscuro) {
+    final oldEstilo =
+        oldWidget.estiloMapa ?? (oldWidget.esOscuro ? EstiloMapa.oscuro : EstiloMapa.claro);
+    if (oldEstilo != _estiloEfectivo) {
       _overlaysInicializados = false;
       _styleCtrl = null;
-      _cargarEstilo(widget.esOscuro);
+      _cargarEstilo(_estiloEfectivo);
     } else if (_overlaysInicializados && _styleCtrl != null) {
       unawaited(_aplicarCapasEnEstilo(widget.capas));
     }
   }
 
-  Future<void> _cargarEstilo(bool esOscuro) async {
-    final jsonStr = await MapStyleBuilder.cargarEstiloJson(esOscuro: esOscuro);
+  Future<void> _cargarEstilo(EstiloMapa estilo) async {
+    final jsonStr = await MapStyleBuilder.cargarEstiloJson(
+      esOscuro: widget.esOscuro,
+      estilo: estilo,
+    );
     if (!mounted) return;
     setState(() => _styleJson = jsonStr);
   }
@@ -167,6 +180,10 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.sources.add(GeoJsonSource.data(
       id: _srcEnergy,
       data: GeoJsonData.text(c.energiaGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcPois,
+      data: GeoJsonData.json(c.poisGeoJson),
     ));
 
     await style.layers.add(LineStyleLayer(
@@ -351,6 +368,29 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       textAllowOverlap: const Literal(true),
       textIgnorePlacement: const Literal(true),
     ));
+
+    final modoClaroOverlay = _estiloEfectivo == EstiloMapa.claro;
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrPoisCircle,
+      sourceId: _srcPois,
+      minZoom: 13.0,
+      radius: Expression.get('radius').asNumber([const Literal(6.0)]),
+      color: Expression.get('color').convertToColor([const Literal(Color(0xFF10B981))]),
+      strokeColor: const Literal(Colors.white),
+      strokeWidth: const Literal(1.8),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrPoisLabel,
+      sourceId: _srcPois,
+      minZoom: 14.5,
+      textField: Expression.get('name').asString([const Literal('')]),
+      textSize: const Literal(10.5),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textOffset: const Literal(Offset(0.0, 1.35)),
+      textColor: Literal(modoClaroOverlay ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
+      textHaloColor: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF0F172A)),
+      textHaloWidth: const Literal(1.5),
+    ));
   }
 
   Future<void> _aplicarCapasEnEstilo(MapaCapasSnapshot c) async {
@@ -360,6 +400,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       await style.sources.updateGeoJsonData(_srcRoute, GeoJsonData.json(c.rutaGeoJson));
       await style.sources.updateGeoJsonData(_srcAltRoute, GeoJsonData.json(c.rutaAlternativaGeoJson));
       await style.sources.updateGeoJsonData(_srcStops, GeoJsonData.json(c.marcadoresGeoJson));
+      await style.sources.updateGeoJsonData(_srcPois, GeoJsonData.json(c.poisGeoJson));
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
       await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));

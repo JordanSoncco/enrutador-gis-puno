@@ -19,6 +19,8 @@ dependencies:
   geolocator: ^14.0.2
   http: ^1.6.0
   sensors_plus: ^6.1.1
+  sqflite: ^2.4.2
+  sqflite_common_ffi: ^2.3.5
 
 dev_dependencies:
   flutter_test:
@@ -36,8 +38,10 @@ flutter:
     - assets/data/peru_macro.pmtiles
     - assets/data/peru_departamentos.geojson
     - assets/data/puno_region.geojson
+    - assets/data/puno_pois.db
     - assets/styles/puno_vector_dark.json
     - assets/styles/puno_vector_light.json
+    - assets/styles/puno_vector_satellite.json
     - assets/data/catastro_puno.geojson
     - assets/data/sample_puno_mini.geojson
     - assets/data/mapa.txt

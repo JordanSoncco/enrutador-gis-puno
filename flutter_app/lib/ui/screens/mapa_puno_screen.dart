@@ -16,6 +16,9 @@ import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
 import '../../features/municipal/municipal_controller.dart';
 import '../../features/municipal/municipal_engineering_sheet.dart';
+import '../../features/pois/poi_image_cache_service.dart';
+import '../../features/pois/poi_model.dart';
+import '../../features/pois/poi_repository.dart';
 import '../../features/routing/driver_controller.dart';
 import '../../map/map_style_builder.dart';
 import '../../map/mapa_viewport_adapter.dart';
@@ -27,6 +30,7 @@ import '../widgets/globos_eta_ruta.dart';
 import '../widgets/panel_conductor.dart';
 import '../widgets/panel_demostracion.dart';
 import '../widgets/panel_municipal.dart';
+import '../widgets/poi_callout_card.dart';
 import 'buscador_puno_screen.dart';
 
 enum ModoOperacion {
@@ -38,12 +42,16 @@ class MapaPunoScreen extends StatefulWidget {
   final bool mostrarTeselas;
   final GrafoVialPuno? grafoExterno;
   final MapaViewportBuilder? viewportBuilder;
+  final PoiRepository? poiRepository;
+  final PoiImageCacheService? poiImageCache;
 
   const MapaPunoScreen({
     super.key,
     this.mostrarTeselas = true,
     this.grafoExterno,
     this.viewportBuilder,
+    this.poiRepository,
+    this.poiImageCache,
   });
 
   @override
@@ -86,8 +94,16 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   double _bearingCamara = 0.0;
   double? _rumboDispositivoGrados;
   Timer? _debounceCamara;
+  Timer? _debouncePois;
   GeoBounds _boundsVisiblesCache = GeoBounds.punoRegion;
   double _zoomActualCache = 14.8;
+
+  late final PoiRepository _poiRepo;
+  late final bool _poseePoiRepo;
+  late final PoiImageCacheService _poiImageCache;
+  List<PoiPlace> _poisVisibles = const [];
+  PoiPlace? _poiSeleccionado;
+  bool _modoSatelite = false;
 
   @override
   void initState() {
@@ -100,23 +116,38 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _poseeGrafo = true;
       _grafo.cargarRedVialDePuno(cargarRutaInicial: false);
     }
+    if (widget.poiRepository != null) {
+      _poiRepo = widget.poiRepository!;
+      _poseePoiRepo = false;
+    } else {
+      _poiRepo = PoiRepository();
+      _poseePoiRepo = true;
+    }
+    _poiImageCache = widget.poiImageCache ?? PoiImageCacheService();
     _driverCtrl = DriverController(_grafo);
     _municipalCtrl = MunicipalController(_grafo);
     _grafo.addListener(_onGrafoChanged);
     GestorMapaOffline.instance.addListener(_onGrafoChanged);
     unawaited(ServicioUbicacion.inicializarPoligonoPuno());
+    unawaited(_poiRepo.inicializar().then((_) {
+      if (mounted) unawaited(_refrescarPoisVisibles());
+    }));
     _iniciarStreamBrujula();
   }
 
   @override
   void dispose() {
     _debounceCamara?.cancel();
+    _debouncePois?.cancel();
     _subGps?.cancel();
     _subBrujula?.cancel();
     GestorMapaOffline.instance.removeListener(_onGrafoChanged);
     _grafo.removeListener(_onGrafoChanged);
     if (_poseeGrafo) {
       _grafo.dispose();
+    }
+    if (_poseePoiRepo) {
+      unawaited(_poiRepo.cerrar());
     }
     _fraccionHoja.dispose();
     _camaraTick.dispose();
@@ -271,6 +302,22 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
           return;
         }
       }
+    }
+
+    // Permitir tocar un lugar/servicio (POI) visible para abrir su tarjeta flotante
+    if (_modoOperacion == ModoOperacion.conductor && _zoomActualCache >= 12.8) {
+      final poi = await _poiRepo.buscarMasCercano(
+        latLng,
+        radioMetros: _toleranciaMetros(22.0),
+      );
+      if (!mounted) return;
+      if (poi != null) {
+        setState(() => _poiSeleccionado = poi);
+        return;
+      }
+    }
+    if (_poiSeleccionado != null) {
+      setState(() => _poiSeleccionado = null);
     }
 
     final outcome = await _driverCtrl.manejarToqueMapa(
@@ -602,12 +649,25 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         builder: (_) => BuscadorPunoScreen(
           grafo: _grafo,
           modoAgregarParadaDirecto: modoAgregarParada,
+          poiRepository: _poiRepo,
         ),
       ),
     );
     if (res == null || !mounted) return;
 
     switch (res.accion) {
+      case AccionBusqueda.seleccionarPoi:
+        if (res.poi != null) {
+          final poi = res.poi!;
+          if (modoAgregarParada) {
+            await _navegarAPoi(poi, iniciar: false, agregarParada: true);
+          } else {
+            setState(() => _poiSeleccionado = poi);
+            _moverCamaraSegura(poi.punto, 17.2);
+            unawaited(_refrescarPoisVisibles());
+          }
+        }
+        break;
       case AccionBusqueda.centrarEsquina:
         if (res.esquina != null) {
           _moverCamaraSegura(res.esquina!.posicion, 17.0);
@@ -888,6 +948,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     _boundsVisiblesCache = bounds;
     _zoomActualCache = zoom;
     _camaraTick.value++;
+    _debouncePois?.cancel();
+    _debouncePois = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) unawaited(_refrescarPoisVisibles());
+    });
     if (_mostrarMallaVial || _mostrarNodosGrafo) {
       _debounceCamara?.cancel();
       _debounceCamara = Timer(const Duration(milliseconds: 140), () {
@@ -975,6 +1039,81 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     );
   }
 
+  Future<void> _refrescarPoisVisibles() async {
+    if (!_poiRepo.estaInicializado) return;
+    if (_zoomActualCache < 12.6) {
+      if (_poisVisibles.isNotEmpty && mounted) {
+        setState(() => _poisVisibles = const []);
+      }
+      return;
+    }
+    final minImp = _zoomActualCache < 14.5 ? 4 : 2;
+    final maxCount = _zoomActualCache < 14.5 ? 50 : 130;
+    final lista = await _poiRepo.consultarEnLimites(
+      _boundsVisiblesCache,
+      minImportance: minImp,
+      limit: maxCount,
+    );
+    if (!mounted) return;
+    setState(() => _poisVisibles = lista);
+  }
+
+  Future<void> _navegarAPoi(
+    PoiPlace poi, {
+    required bool iniciar,
+    bool agregarParada = false,
+  }) async {
+    if (!ServicioUbicacion.estaEnRegionPuno(poi.punto)) {
+      _mostrarNotificacionMapa(
+        'Navegación offline disponible actualmente solo en la Región Puno',
+        esAlerta: false,
+      );
+      return;
+    }
+    final idDestino = await _grafo.resolverToqueConductorAsync(
+      poi.punto,
+      tolEsquinaM: 35.0,
+      tolCalleM: 90.0,
+    );
+    if (!mounted) return;
+    if (idDestino == null) {
+      _mostrarNotificacionMapa(
+        'No se encontró vía cercana a ${poi.name} para rutear',
+        esAlerta: true,
+      );
+      return;
+    }
+
+    if (_grafo.origenSeleccionado == null) {
+      final centroOrigen = _lecturaGpsActual?.posicion ?? _centroPuno;
+      final idOrigen = await _grafo.resolverToqueConductorAsync(
+        centroOrigen,
+        tolEsquinaM: 45.0,
+        tolCalleM: 120.0,
+      );
+      if (idOrigen != null && idOrigen != idDestino) {
+        _grafo.fijarOrigen(idOrigen);
+      }
+    }
+
+    if (agregarParada || _grafo.modoRepartidor) {
+      _grafo.agregarEntrega(idDestino);
+    } else {
+      _grafo.fijarDestinoUnico(idDestino);
+    }
+
+    setState(() => _poiSeleccionado = null);
+    _verificarYMostrarAlertaInalcanzables();
+    if (iniciar) {
+      _iniciarNavegacionCallePorCalle();
+    }
+  }
+
+  EstiloMapa _estiloMapaActual(bool uiOscuro) {
+    if (_modoSatelite) return EstiloMapa.satelite;
+    return uiOscuro ? EstiloMapa.oscuro : EstiloMapa.claro;
+  }
+
   void _mostrarModalCapasYModo() {
     final p = PaletaOrganic.of(context);
     showModalBottomSheet<void>(
@@ -1059,20 +1198,106 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                   _abrirIngenieriaMunicipal();
                 },
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(p.esOscuro ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: Colors.amber),
-                title: Text(
-                  p.esOscuro ? 'Cambiar a Tema Claro' : 'Cambiar a Tema Oscuro (Organic Maps)',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal),
-                ),
-                onTap: () {
-                  alternarTemaApp();
-                  Navigator.of(ctx).pop();
-                },
+              Divider(color: p.divisor),
+              Text(
+                'Estilo de Mapa',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.textoSecundario),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildEstiloChip(
+                      p: p,
+                      icon: Icons.dark_mode_rounded,
+                      label: 'Oscuro',
+                      activo: !_modoSatelite && p.esOscuro,
+                      onTap: () {
+                        setState(() => _modoSatelite = false);
+                        controladorTemaApp.value = ThemeMode.dark;
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildEstiloChip(
+                      p: p,
+                      icon: Icons.light_mode_rounded,
+                      label: 'Claro',
+                      activo: !_modoSatelite && !p.esOscuro,
+                      onTap: () {
+                        setState(() => _modoSatelite = false);
+                        controladorTemaApp.value = ThemeMode.light;
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildEstiloChip(
+                      p: p,
+                      icon: Icons.satellite_alt_rounded,
+                      label: 'Satélite',
+                      activo: _modoSatelite,
+                      onTap: () {
+                        setState(() => _modoSatelite = true);
+                        Navigator.of(ctx).pop();
+                        _mostrarNotificacionMapa(
+                          'Modo Satélite activo (requiere internet; calles y rutas siguen offline)',
+                          esAlerta: false,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Satélite carga imágenes de Esri solo con internet; el mapa vectorial, lugares y rutas operan 100% offline.',
+                style: TextStyle(fontSize: 11, color: p.textoSecundario),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEstiloChip({
+    required PaletaOrganic p,
+    required IconData icon,
+    required String label,
+    required bool activo,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: activo ? p.acentoPrimario.withValues(alpha: 0.18) : p.superficieElevada,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: activo ? p.acentoPrimario : p.divisor,
+            width: activo ? 1.6 : 1.0,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: activo ? p.acentoPrimario : p.iconoFlotante),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: activo ? FontWeight.w800 : FontWeight.w600,
+                color: activo ? p.acentoPrimario : p.textoPrincipal,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1206,6 +1431,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       mstGeoJson: _grafo.mstGeoJson,
       asfaltadoGeoJson: _grafo.asfaltadoGeoJson,
       energiaGeoJson: _grafo.energiaGeoJson,
+      poisGeoJson: MapStyleBuilder.construirPoisGeoJson(
+        _poisVisibles,
+        poiSeleccionadoId: _poiSeleccionado?.id,
+      ),
       mostrarMalla: _mostrarMallaVial,
       mostrarNodos: _mostrarNodosGrafo,
     );
@@ -1260,6 +1489,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                         ? widget.viewportBuilder!(
                             context: context,
                             esOscuro: p.esOscuro,
+                            estiloMapa: _estiloMapaActual(p.esOscuro),
                             centroInicial: _centroPuno,
                             zoomInicial: 14.8,
                             minZoom: _minZoomPeru,
@@ -1279,6 +1509,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                           )
                         : MapLibreViewportWidget(
                             esOscuro: p.esOscuro,
+                            estiloMapa: _estiloMapaActual(p.esOscuro),
                             centroInicial: _centroPuno,
                             zoomInicial: 14.8,
                             minZoom: _minZoomPeru,
@@ -1309,6 +1540,22 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                         projectToScreen: (pt) => _viewport?.toScreenLocation(pt),
                         viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
                         globos: _construirGlobosEta(),
+                      ),
+                    ),
+
+                  if (!_navegacionActiva && _poiSeleccionado != null)
+                    PoiCalloutCard(
+                      poi: _poiSeleccionado!,
+                      imageCache: _poiImageCache,
+                      repaintTick: _camaraTick,
+                      projectToScreen: (pt) => _viewport?.toScreenLocation(pt),
+                      viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
+                      mostrarAgregarParada: _grafo.modoRepartidor || _grafo.entregasSeleccionadas.isNotEmpty,
+                      onCerrar: () => setState(() => _poiSeleccionado = null),
+                      onComoLlegar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: false)),
+                      onIniciar: () => unawaited(_navegarAPoi(_poiSeleccionado!, iniciar: true)),
+                      onAgregarParada: () => unawaited(
+                        _navegarAPoi(_poiSeleccionado!, iniciar: false, agregarParada: true),
                       ),
                     ),
 

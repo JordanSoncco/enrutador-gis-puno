@@ -1,0 +1,235 @@
+{
+  "version": 8,
+  "name": "Puno Satelite Esri + Calles Offline",
+  "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "esri_satellite": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "maxzoom": 19,
+      "attribution": "Esri, Maxar, Earthstar Geographics"
+    },
+    "peru_macro": {
+      "type": "vector",
+      "url": "__PERU_PMTILES_URL__"
+    },
+    "peru_departamentos": {
+      "type": "geojson",
+      "data": "__PERU_DEPT_GEOJSON__"
+    },
+    "protomaps": {
+      "type": "vector",
+      "url": "__PMTILES_URL__"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#0B1220"
+      }
+    },
+    {
+      "id": "esri_satellite_layer",
+      "type": "raster",
+      "source": "esri_satellite",
+      "paint": {
+        "raster-opacity": 1.0
+      }
+    },
+    {
+      "id": "peru_dept_borders",
+      "type": "line",
+      "source": "peru_departamentos",
+      "filter": ["==", ["get", "kind"], "dept_poly"],
+      "maxzoom": 12,
+      "paint": {
+        "line-color": "#FDE68A",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 1.8],
+        "line-opacity": 0.72
+      }
+    },
+    {
+      "id": "boundaries",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "boundaries",
+      "paint": {
+        "line-color": "#E2E8F0",
+        "line-width": 1.1,
+        "line-opacity": 0.65,
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "osm_road_minor",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 13,
+      "filter": ["==", ["get", "kind"], "minor_road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#F8FAFC",
+        "line-opacity": 0.35,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 16, 2.5, 18, 5.0]
+      }
+    },
+    {
+      "id": "osm_road_major",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 9,
+      "filter": ["==", ["get", "kind"], "major_road"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#FDE047",
+        "line-opacity": 0.42,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.9, 14, 3.0, 18, 7.0]
+      }
+    },
+    {
+      "id": "osm_road_highway",
+      "type": "line",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 6,
+      "filter": ["==", ["get", "kind"], "highway"],
+      "layout": { "line-cap": "round", "line-join": "round" },
+      "paint": {
+        "line-color": "#F59E0B",
+        "line-opacity": 0.6,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.1, 12, 2.6, 16, 5.5]
+      }
+    },
+    {
+      "id": "osm_road_oneway_arrows",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 16,
+      "filter": ["in", ["get", "oneway"], ["literal", ["yes", "1", true]]],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 85,
+        "text-field": "›",
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 16, 14, 18, 17],
+        "text-keep-upright": false,
+        "text-rotation-alignment": "map",
+        "text-allow-overlap": true
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.4
+      }
+    },
+    {
+      "id": "osm_road_minor_label",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 13.5,
+      "filter": ["in", ["get", "kind"], ["literal", ["minor_road", "path"]]],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 220,
+        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 13.5, 9.5, 16, 11.5, 18, 13],
+        "text-rotation-alignment": "map",
+        "text-pitch-alignment": "viewport",
+        "text-max-angle": 30
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.6
+      }
+    },
+    {
+      "id": "osm_road_major_label",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "roads",
+      "minzoom": 11.5,
+      "filter": ["in", ["get", "kind"], ["literal", ["highway", "major_road"]]],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 260,
+        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"], ["get", "ref"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 11.5, 10.5, 15, 12.5, 18, 14.5],
+        "text-rotation-alignment": "map",
+        "text-pitch-alignment": "viewport",
+        "text-max-angle": 30
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.8
+      }
+    },
+    {
+      "id": "pois_label",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "pois",
+      "minzoom": 14.5,
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 10.5,
+        "text-max-width": 9
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "peru_dept_labels",
+      "type": "symbol",
+      "source": "peru_departamentos",
+      "filter": ["==", ["get", "kind"], "dept_label"],
+      "minzoom": 4,
+      "maxzoom": 9.5,
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 8, 13.5],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.8
+      }
+    },
+    {
+      "id": "places_label",
+      "type": "symbol",
+      "source": "protomaps",
+      "source-layer": "places",
+      "minzoom": 7,
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 7, 10.5, 14, 14.5],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#FFFFFF",
+        "text-halo-color": "#000000",
+        "text-halo-width": 1.7
+      }
+    }
+  ]
+}

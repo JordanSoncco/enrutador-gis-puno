@@ -6,13 +6,17 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/branding/app_assets.dart';
 import '../core/gestor_mapa_offline.dart';
+import '../features/pois/poi_model.dart';
 import '../models/esquina_node.dart';
+
+enum EstiloMapa { oscuro, claro, satelite }
 
 /// Constructor puro de estilos vectoriales Protomaps v4, filtros de supresión OSM
 /// (sin líneas fantasma ni duplicadas) y capas GeoJSON para GPU MapLibre.
 class MapStyleBuilder {
   static const String assetDarkStyle = 'assets/styles/puno_vector_dark.json';
   static const String assetLightStyle = 'assets/styles/puno_vector_light.json';
+  static const String assetSatelliteStyle = 'assets/styles/puno_vector_satellite.json';
 
   static const List<String> capasOsmUrbanasASuprimir = [
     'osm_road_path',
@@ -33,12 +37,18 @@ class MapStyleBuilder {
     return 'pmtiles://file:///$normalizada';
   }
 
-  /// Carga y resuelve el documento JSON de estilo MapLibre según tema oscuro/claro.
+  /// Carga y resuelve el documento JSON de estilo MapLibre según tema oscuro/claro o satélite.
   static Future<String> cargarEstiloJson({
-    required bool esOscuro,
+    bool esOscuro = true,
+    EstiloMapa? estilo,
     String? rutaPmtilesLocal,
   }) async {
-    final asset = esOscuro ? assetDarkStyle : assetLightStyle;
+    final estiloEfectivo = estilo ?? (esOscuro ? EstiloMapa.oscuro : EstiloMapa.claro);
+    final asset = switch (estiloEfectivo) {
+      EstiloMapa.oscuro => assetDarkStyle,
+      EstiloMapa.claro => assetLightStyle,
+      EstiloMapa.satelite => assetSatelliteStyle,
+    };
     String raw = '';
     for (final prefijo in ['', '../']) {
       try {
@@ -49,7 +59,11 @@ class MapStyleBuilder {
     if (raw.isEmpty) {
       raw = jsonEncode({
         'version': 8,
-        'name': esOscuro ? 'Fallback Dark' : 'Fallback Light',
+        'name': switch (estiloEfectivo) {
+          EstiloMapa.oscuro => 'Fallback Dark',
+          EstiloMapa.claro => 'Fallback Light',
+          EstiloMapa.satelite => 'Fallback Satellite',
+        },
         'sources': {
           'protomaps': {'type': 'vector', 'url': '__PMTILES_URL__'},
         },
@@ -57,7 +71,9 @@ class MapStyleBuilder {
           {
             'id': 'background',
             'type': 'background',
-            'paint': {'background-color': esOscuro ? '#14181F' : '#F1F5F9'},
+            'paint': {
+              'background-color': estiloEfectivo == EstiloMapa.claro ? '#F1F5F9' : '#14181F',
+            },
           },
         ],
       });
@@ -329,6 +345,33 @@ class MapStyleBuilder {
       }
     }
 
+    return {'type': 'FeatureCollection', 'features': features};
+  }
+
+  /// Construye un GeoJSON de POIs locales (SQLite offline) para la capa interactiva de MapLibre.
+  static Map<String, Object?> construirPoisGeoJson(
+    List<PoiPlace> pois, {
+    int? poiSeleccionadoId,
+  }) {
+    final features = <Map<String, Object?>>[];
+    for (final poi in pois) {
+      final selected = poiSeleccionadoId == poi.id;
+      features.add({
+        'type': 'Feature',
+        'geometry': {
+          'type': 'Point',
+          'coordinates': [poi.lon, poi.lat],
+        },
+        'properties': {
+          'id': poi.id,
+          'name': poi.name,
+          'category': poi.category.slug,
+          'color': poi.category.colorHex,
+          'radius': selected ? 9.5 : (poi.importance >= 4 ? 6.5 : 5.0),
+          'selected': selected,
+        },
+      });
+    }
     return {'type': 'FeatureCollection', 'features': features};
   }
 }
