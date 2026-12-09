@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+
+import 'branding/app_assets.dart';
+import 'geo_utils.dart';
 
 enum EstadoUbicacionGps {
   inactivo,
@@ -140,17 +144,45 @@ class _ProveedorGeolocatorReal implements ProveedorGps {
 /// Servicio de ubicación GPS real (funciona offline con el chip GPS del celular).
 class ServicioUbicacion {
   static ProveedorGps _proveedor = const _ProveedorGeolocatorReal();
+  static List<List<List<LatLng>>>? _poligonoPuno;
+  static Future<void>? _cargaPoligonoFuture;
 
   static void fijarProveedorPrueba(ProveedorGps? mock) {
     _proveedor = mock ?? const _ProveedorGeolocatorReal();
   }
 
-  /// Verifica si una coordenada cae dentro de los límites de la Región Puno (`PE-PUN`).
+  /// Carga en memoria el polígono real de la Región Puno (`PE-PUN`) para validación exacta.
+  static Future<void> inicializarPoligonoPuno() {
+    if (_poligonoPuno != null) return Future.value();
+    return _cargaPoligonoFuture ??= () async {
+      for (final prefijo in ['', '../']) {
+        try {
+          final raw = await rootBundle.loadString('$prefijo${AppBranding.punoPolygonAsset}');
+          if (raw.isNotEmpty) {
+            final parsed = extraerPoligonosGeoJson(raw);
+            if (parsed.isNotEmpty) {
+              _poligonoPuno = parsed;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+    }();
+  }
+
+  /// Solo para pruebas unitarias: inyecta polígono sin asset bundle.
+  static void fijarPoligonoPunoPrueba(List<List<List<LatLng>>>? poligonos) {
+    _poligonoPuno = poligonos;
+  }
+
+  /// Verifica si una coordenada cae dentro de la Región Puno (`PE-PUN`).
   static bool estaEnRegionPuno(LatLng pos) {
-    return pos.latitude >= -17.40 &&
-        pos.latitude <= -12.90 &&
-        pos.longitude >= -71.20 &&
-        pos.longitude <= -68.70;
+    if (!GeoBounds.punoRegion.contains(pos)) return false;
+    final poly = _poligonoPuno;
+    if (poly != null && poly.isNotEmpty) {
+      return puntoEnPoligonos(pos, poly);
+    }
+    return true;
   }
 
   static Future<ResultadoSolicitudGps> obtenerUbicacionActual() =>

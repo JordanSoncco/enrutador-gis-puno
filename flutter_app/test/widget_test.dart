@@ -79,6 +79,10 @@ void main() {
     expect(find.byKey(const Key('fake_map_viewport')), findsOneWidget);
     expect(find.text('INICIO'), findsOneWidget);
     expect(find.text('+ Agregar parada'), findsOneWidget);
+    // Fase A: limpieza UI comercial (cero badges técnicos ni botón Vías en pantalla principal)
+    expect(find.text('MapLibre GPU • PMTiles offline'), findsNothing);
+    expect(find.text('Vías'), findsNothing);
+    expect(find.text('40 km/h'), findsNothing);
     expect(tester.takeException(), isNull);
 
     alternarTemaApp();

@@ -56,9 +56,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   late final MunicipalController _municipalCtrl;
 
   static const LatLng _centroPuno = LatLng(-15.8385, -70.0219);
-  static const double _minZoomPuno = 7.2;
+  static const double _minZoomPeru = 4.5;
   static const double _maxZoomPuno = 19.0;
-  static const GeoBounds _limitesPuno = GeoBounds.punoRegion;
+  static const GeoBounds _limitesPeru = GeoBounds.peru;
 
   ModoOperacion _modoOperacion = ModoOperacion.conductor;
   ModoTransporte _modoTransporte = ModoTransporte.auto;
@@ -97,6 +97,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     _municipalCtrl = MunicipalController(_grafo);
     _grafo.addListener(_onGrafoChanged);
     GestorMapaOffline.instance.addListener(_onGrafoChanged);
+    unawaited(ServicioUbicacion.inicializarPoligonoPuno());
   }
 
   @override
@@ -204,6 +205,14 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   }
 
   Future<void> _onMapaTap(LatLng latLng) async {
+    if (!ServicioUbicacion.estaEnRegionPuno(latLng)) {
+      _mostrarNotificacionMapa(
+        'Navegación offline disponible actualmente solo en la Región Puno',
+        esAlerta: false,
+      );
+      return;
+    }
+
     if (_herramientaMunicipal != HerramientaMunicipal.ninguna) {
       if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle) {
         await _procesarToqueDibujarNuevaCalle(latLng);
@@ -381,6 +390,13 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   }
 
   Future<void> _onMapaSecondaryTap(LatLng latLng) async {
+    if (!ServicioUbicacion.estaEnRegionPuno(latLng)) {
+      _mostrarNotificacionMapa(
+        'Navegación offline disponible actualmente solo en la Región Puno',
+        esAlerta: false,
+      );
+      return;
+    }
     if (_herramientaMunicipal == HerramientaMunicipal.trazarNuevaCalle &&
         _engancheInicioNuevaCalle != null) {
       _onTeclaEscape();
@@ -588,7 +604,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   }
 
   void _moverCamaraSegura(LatLng destino, double zoom) {
-    final clampedZoom = zoom.clamp(_minZoomPuno, _maxZoomPuno);
+    final clampedZoom = zoom.clamp(_minZoomPeru, _maxZoomPuno);
     _zoomActualCache = clampedZoom;
     _viewport?.moveTo(destino, clampedZoom);
   }
@@ -844,19 +860,20 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     final p = PaletaOrganic.of(context);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: p.fondoHoja,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Capas del Mapa y Modo de Operación',
+                'Capas del Mapa y Herramientas',
                 style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
               ),
               const SizedBox(height: 12),
@@ -881,8 +898,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.construction_rounded, color: p.rojoBloqueo),
-                title: Text('Modo Gestión Vial (Municipal)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Bloquear cuadra/jirón/esquina y Dibujar Nueva Calle', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                title: Text('Gestión Vial y Catastro (Municipal)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Bloquear cuadra/jirón/esquina e incidencias', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
                 trailing: _modoOperacion == ModoOperacion.municipal
                     ? Icon(Icons.check_circle_rounded, color: p.acentoRuta)
                     : null,
@@ -901,6 +918,26 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _activarHerramientaDibujarCalle();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.upload_file_rounded, color: p.violetaCatastro),
+                title: Text('Importar Catastro GeoJSON', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Carga red vial municipal con validación previa', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _seleccionarArchivoCatastro();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.analytics_outlined, color: p.acentoPrimario),
+                title: Text('Ingeniería Municipal (MST / EV / Asfaltado)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Herramientas de planificación y algoritmos avanzados', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _abrirIngenieriaMunicipal();
                 },
               ),
               ListTile(
@@ -1096,9 +1133,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             esOscuro: p.esOscuro,
                             centroInicial: _centroPuno,
                             zoomInicial: 14.8,
-                            minZoom: _minZoomPuno,
+                            minZoom: _minZoomPeru,
                             maxZoom: _maxZoomPuno,
-                            maxBounds: _limitesPuno,
+                            maxBounds: _limitesPeru,
                             capas: capas,
                             onControllerReady: (ctrl) => _viewport = ctrl,
                             onTap: _onMapaTap,
@@ -1110,9 +1147,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             esOscuro: p.esOscuro,
                             centroInicial: _centroPuno,
                             zoomInicial: 14.8,
-                            minZoom: _minZoomPuno,
+                            minZoom: _minZoomPeru,
                             maxZoom: _maxZoomPuno,
-                            maxBounds: _limitesPuno,
+                            maxBounds: _limitesPeru,
                             capas: capas,
                             onControllerReady: (ctrl) => _viewport = ctrl,
                             onTap: _onMapaTap,
@@ -1187,51 +1224,22 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     valueListenable: _fraccionHoja,
                     builder: (context, fraccion, _) {
                       final bottomControles = (altoDisponible * fraccion.clamp(0.15, 0.52)) + 14.0;
-                      final modoOfflineActivo =
-                          GestorMapaOffline.instance.preferirMapaVectorialOffline ||
-                              GestorMapaOffline.instance.sinConexionDetectada;
                       return Stack(
                         children: [
                           Positioned(
                             left: 12,
                             bottom: bottomControles,
                             child: IgnorePointer(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (modoOfflineActivo)
-                                    Container(
-                                      margin: const EdgeInsets.only(bottom: 4),
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: p.acentoRuta.withValues(alpha: 0.90),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.offline_bolt_rounded, size: 12, color: Colors.white),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'MapLibre GPU • PMTiles offline',
-                                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: p.fondoHoja.withValues(alpha: 0.78),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '© OpenStreetMap contributors • Protomaps',
-                                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: p.textoSecundario),
-                                    ),
-                                  ),
-                                ],
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: p.fondoHoja.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '© OpenStreetMap',
+                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: p.textoSecundario),
+                                ),
                               ),
                             ),
                           ),
@@ -1421,28 +1429,23 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                       activo: false,
                                       onTap: () => _abrirBuscador(modoAgregarParada: false),
                                     ),
-                                    const SizedBox(width: 6),
-                                    _buildBarraAccionBtn(
-                                      p: p,
-                                      icono: _modoOperacion == ModoOperacion.municipal
-                                          ? Icons.route_rounded
-                                          : Icons.construction_rounded,
-                                      label: _modoOperacion == ModoOperacion.municipal ? 'Ruta' : 'Vías',
-                                      activo: _modoOperacion == ModoOperacion.municipal,
-                                      badgeCount: _grafo.totalBloqueosActivos,
-                                      onTap: () {
-                                        setState(() {
-                                          if (_modoOperacion == ModoOperacion.municipal) {
+                                    if (_modoOperacion == ModoOperacion.municipal) ...[
+                                      const SizedBox(width: 6),
+                                      _buildBarraAccionBtn(
+                                        p: p,
+                                        icono: Icons.route_rounded,
+                                        label: 'Volver a Ruta',
+                                        activo: true,
+                                        onTap: () {
+                                          setState(() {
                                             _modoOperacion = ModoOperacion.conductor;
                                             _herramientaMunicipal = HerramientaMunicipal.ninguna;
                                             _engancheInicioNuevaCalle = null;
-                                          } else {
-                                            _modoOperacion = ModoOperacion.municipal;
-                                          }
-                                        });
-                                        _animarHojaA(0.48);
-                                      },
-                                    ),
+                                          });
+                                          _animarHojaA(0.48);
+                                        },
+                                      ),
+                                    ],
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: ElevatedButton.icon(

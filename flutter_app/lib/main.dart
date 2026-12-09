@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/branding/app_assets.dart';
 import 'map/mapa_viewport_adapter.dart';
 import 'ui/screens/mapa_puno_screen.dart';
 import 'ui/theme/tema_organic.dart';
@@ -19,7 +20,7 @@ class EnrutadorPunoApp extends StatelessWidget {
       valueListenable: controladorTemaApp,
       builder: (context, mode, _) {
         return MaterialApp(
-          title: 'Enrutador Puno',
+          title: AppBranding.appName,
           debugShowCheckedModeBanner: false,
           themeMode: mode,
           theme: PaletaOrganic.construirTemaClaro(),

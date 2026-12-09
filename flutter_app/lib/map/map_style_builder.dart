@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:latlong2/latlong.dart';
 
+import '../core/branding/app_assets.dart';
 import '../core/gestor_mapa_offline.dart';
 import '../models/esquina_node.dart';
 
@@ -67,7 +68,27 @@ class MapStyleBuilder {
     final url = rutaPmtiles != null && rutaPmtiles.isNotEmpty
         ? construirUrlPmtiles(rutaPmtiles)
         : 'https://build.protomaps.com/20261208.pmtiles';
-    return raw.replaceAll('__PMTILES_URL__', url);
+
+    final rutaPeruMacro = await GestorMapaOffline.instance.asegurarPmtilesPeruMacro();
+    final urlPeruMacro = rutaPeruMacro != null && rutaPeruMacro.isNotEmpty
+        ? construirUrlPmtiles(rutaPeruMacro)
+        : url;
+
+    String deptGeoJson = vacioFeatureCollectionJson;
+    for (final prefijo in ['', '../']) {
+      try {
+        final s = await rootBundle.loadString('$prefijo${AppBranding.peruDepartamentosAsset}');
+        if (s.trim().isNotEmpty) {
+          deptGeoJson = s;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    return raw
+        .replaceAll('__PMTILES_URL__', url)
+        .replaceAll('__PERU_PMTILES_URL__', urlPeruMacro)
+        .replaceAll('"__PERU_DEPT_GEOJSON__"', deptGeoJson);
   }
 
   /// Construye la expresión MapLibre Style Spec `["all", ["==", ["get", "kind"], kind], ["!", ["within", polygon]]]`

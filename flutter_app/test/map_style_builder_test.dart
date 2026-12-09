@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'package:flutter_app/core/geo_utils.dart';
+import 'package:flutter_app/core/servicio_ubicacion.dart';
 import 'package:flutter_app/map/map_style_builder.dart';
 import 'package:flutter_app/models/esquina_node.dart';
 
@@ -84,6 +86,22 @@ void main() {
       }
 
       expect(byId['pois_label'], isNotNull);
+      expect(byId['peru_dept_borders'], isNotNull);
+      expect(byId['peru_dept_labels'], isNotNull);
     }
+  });
+
+  test('ServicioUbicacion valida poligono real de Puno vs ciudades fuera de Puno', () {
+    final raw = File('assets/data/puno_region.geojson').readAsStringSync();
+    final polys = extraerPoligonosGeoJson(raw);
+    expect(polys, isNotEmpty);
+    ServicioUbicacion.fijarPoligonoPunoPrueba(polys);
+    addTearDown(() => ServicioUbicacion.fijarPoligonoPunoPrueba(null));
+
+    expect(ServicioUbicacion.estaEnRegionPuno(const LatLng(-15.8385, -70.0219)), isTrue); // Puno ciudad
+    expect(ServicioUbicacion.estaEnRegionPuno(const LatLng(-15.4900, -70.1300)), isTrue); // Juliaca
+    expect(ServicioUbicacion.estaEnRegionPuno(const LatLng(-12.0464, -77.0428)), isFalse); // Lima
+    expect(ServicioUbicacion.estaEnRegionPuno(const LatLng(-16.4090, -71.5375)), isFalse); // Arequipa
+    expect(ServicioUbicacion.estaEnRegionPuno(const LatLng(-13.5319, -71.9675)), isFalse); // Cusco
   });
 }

@@ -25,6 +25,8 @@ class GestorMapaOffline extends ChangeNotifier {
   static const String assetBinarioPrv2 = 'assets/data/puno_region_v2.prv2';
   static const String nombreArchivoPmtiles = 'puno_base.pmtiles';
   static const String assetPmtilesBase = 'assets/data/puno_base.pmtiles';
+  static const String nombreArchivoPeruMacro = 'peru_macro.pmtiles';
+  static const String assetPmtilesPeruMacro = 'assets/data/peru_macro.pmtiles';
 
   /// URL opcional de `manifest.json` (ej. GitHub Releases del proyecto).
   String urlManifestRemoto =
@@ -37,6 +39,7 @@ class GestorMapaOffline extends ChangeNotifier {
   int _bytesBinarioLocal = 12340000;
   String? _rutaBinarioLocal;
   String? _rutaPmtilesLocal;
+  String? _rutaPeruMacroLocal;
   String? _ultimoError;
   bool _sinConexionDetectada = false;
   bool _preferirMapaVectorialOffline = true;
@@ -49,6 +52,7 @@ class GestorMapaOffline extends ChangeNotifier {
   double get tamanoMbLocal => _bytesBinarioLocal / (1024.0 * 1024.0);
   String? get rutaBinarioLocal => _rutaBinarioLocal;
   String? get rutaPmtilesLocal => _rutaPmtilesLocal;
+  String? get rutaPeruMacroLocal => _rutaPeruMacroLocal;
   String? get ultimoError => _ultimoError;
   bool get sinConexionDetectada => _sinConexionDetectada;
   bool get preferirMapaVectorialOffline => _preferirMapaVectorialOffline;
@@ -134,6 +138,38 @@ class GestorMapaOffline extends ChangeNotifier {
           await part.rename(destino.path);
           _rutaPmtilesLocal = destino.path;
           notifyListeners();
+          return destino.path;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Garantiza que `peru_macro.pmtiles` (cobertura nacional ligera z0-z7) exista en disco para MapLibre.
+  Future<String?> asegurarPmtilesPeruMacro() async {
+    if (_rutaPeruMacroLocal != null && File(_rutaPeruMacroLocal!).existsSync()) {
+      return _rutaPeruMacroLocal;
+    }
+    final rutaDirecta = NativeRoutingBindings.resolverRutaArchivo(assetPmtilesPeruMacro);
+    if (rutaDirecta != null && File(rutaDirecta).existsSync()) {
+      _rutaPeruMacroLocal = File(rutaDirecta).absolute.path;
+      return _rutaPeruMacroLocal;
+    }
+    try {
+      final dir = await obtenerDirectorioDatos();
+      final destino = File('${dir.path}/$nombreArchivoPeruMacro');
+      if (await destino.exists() && await destino.length() > 1024) {
+        _rutaPeruMacroLocal = destino.path;
+        return destino.path;
+      }
+      for (final prefijo in ['', '../']) {
+        try {
+          final data = await rootBundle.load('$prefijo$assetPmtilesPeruMacro');
+          final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          final part = File('${destino.path}.part');
+          await part.writeAsBytes(bytes, flush: true);
+          await part.rename(destino.path);
+          _rutaPeruMacroLocal = destino.path;
           return destino.path;
         } catch (_) {}
       }

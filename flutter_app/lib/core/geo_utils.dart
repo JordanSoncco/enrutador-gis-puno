@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
@@ -23,6 +24,13 @@ class GeoBounds {
     west: -71.2000,
     north: -12.9000,
     east: -68.7000,
+  );
+
+  static const GeoBounds peru = GeoBounds(
+    south: -18.8000,
+    west: -81.8000,
+    north: 0.5000,
+    east: -68.2000,
   );
 
   LatLng get center => LatLng((south + north) * 0.5, (west + east) * 0.5);
@@ -309,4 +317,90 @@ bool _segmentoCruzaCaja(
   final sMinLon = math.min(p.longitude, q.longitude);
   final sMaxLon = math.max(p.longitude, q.longitude);
   return sMaxLat >= minLat && sMinLat <= maxLat && sMaxLon >= minLon && sMinLon <= maxLon;
+}
+
+/// Parsea anillos exteriores/interiores desde cualquier GeoJSON (Polygon, MultiPolygon, Feature o FeatureCollection).
+List<List<List<LatLng>>> extraerPoligonosGeoJson(String jsonStr) {
+  final poligonos = <List<List<LatLng>>>[];
+  if (jsonStr.trim().isEmpty) return poligonos;
+  final decoded = jsonDecode(jsonStr);
+
+  void procesarGeometria(dynamic geom) {
+    if (geom is! Map) return;
+    final tipo = geom['type'];
+    final coords = geom['coordinates'];
+    if (tipo == 'Polygon' && coords is List) {
+      poligonos.add(_parsearAnillos(coords));
+    } else if (tipo == 'MultiPolygon' && coords is List) {
+      for (final p in coords) {
+        if (p is List) poligonos.add(_parsearAnillos(p));
+      }
+    }
+  }
+
+  if (decoded is Map) {
+    final tipo = decoded['type'];
+    if (tipo == 'FeatureCollection') {
+      final feats = decoded['features'];
+      if (feats is List) {
+        for (final f in feats) {
+          if (f is Map) procesarGeometria(f['geometry']);
+        }
+      }
+    } else if (tipo == 'Feature') {
+      procesarGeometria(decoded['geometry']);
+    } else {
+      procesarGeometria(decoded);
+    }
+  }
+  return poligonos;
+}
+
+List<List<LatLng>> _parsearAnillos(List coords) {
+  final anillos = <List<LatLng>>[];
+  for (final ring in coords) {
+    if (ring is! List) continue;
+    final pts = <LatLng>[];
+    for (final c in ring) {
+      if (c is List && c.length >= 2) {
+        final lon = (c[0] as num).toDouble();
+        final lat = (c[1] as num).toDouble();
+        pts.add(LatLng(lat, lon));
+      }
+    }
+    if (pts.length >= 3) anillos.add(pts);
+  }
+  return anillos;
+}
+
+/// Prueba ray-casting exacta punto-en-polígono (incluye huecos interiores GeoJSON).
+bool puntoEnPoligonos(LatLng pt, List<List<List<LatLng>>> poligonos) {
+  for (final poly in poligonos) {
+    if (poly.isEmpty) continue;
+    if (!_puntoEnAnillo(pt, poly.first)) continue;
+    bool enHueco = false;
+    for (int i = 1; i < poly.length; i++) {
+      if (_puntoEnAnillo(pt, poly[i])) {
+        enHueco = true;
+        break;
+      }
+    }
+    if (!enHueco) return true;
+  }
+  return false;
+}
+
+bool _puntoEnAnillo(LatLng pt, List<LatLng> ring) {
+  bool inside = false;
+  final n = ring.length;
+  for (int i = 0, j = n - 1; i < n; j = i++) {
+    final yi = ring[i].latitude;
+    final xi = ring[i].longitude;
+    final yj = ring[j].latitude;
+    final xj = ring[j].longitude;
+    final intersecta = ((yi > pt.latitude) != (yj > pt.latitude)) &&
+        (pt.longitude < (xj - xi) * (pt.latitude - yi) / ((yj - yi) == 0 ? 1e-12 : (yj - yi)) + xi);
+    if (intersecta) inside = !inside;
+  }
+  return inside;
 }

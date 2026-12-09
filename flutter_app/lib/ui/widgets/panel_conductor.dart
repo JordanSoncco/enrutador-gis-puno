@@ -151,7 +151,14 @@ class _PanelConductorState extends State<PanelConductor> {
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                '${modo.velocidadKmh.toStringAsFixed(modo.velocidadKmh % 1 == 0 ? 0 : 1)} km/h',
+                                tieneParadas && metros > 0
+                                    ? modo.formatearTiempo(metros)
+                                    : switch (modo) {
+                                        ModoTransporte.auto => 'Auto',
+                                        ModoTransporte.moto => 'Moto',
+                                        ModoTransporte.bicicleta => 'Bici',
+                                        ModoTransporte.caminando => 'Pie',
+                                      },
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -224,7 +231,7 @@ class _PanelConductorState extends State<PanelConductor> {
                     const SizedBox(height: 2),
                     Text(
                       tieneParadas
-                          ? '${widget.modoTransporte.etiqueta} • ${widget.rutaResultado.solverEtiqueta} (${widget.entregasSeleccionadas.length} ${widget.entregasSeleccionadas.length == 1 ? 'parada' : 'paradas'})'
+                          ? '${widget.modoTransporte.etiqueta} • ${widget.entregasSeleccionadas.length} ${widget.entregasSeleccionadas.length == 1 ? 'parada' : 'paradas'}'
                           : (widget.origenSeleccionado == null
                               ? 'Toca una calle en el mapa para fijar tu punto de partida'
                               : 'Toca otro punto en el mapa o usa + Agregar parada'),

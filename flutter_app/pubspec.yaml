@@ -28,8 +28,13 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/branding/
+    - assets/icons/
     - assets/data/puno_region_v2.prv2
     - assets/data/puno_base.pmtiles
+    - assets/data/peru_macro.pmtiles
+    - assets/data/peru_departamentos.geojson
+    - assets/data/puno_region.geojson
     - assets/styles/puno_vector_dark.json
     - assets/styles/puno_vector_light.json
     - assets/data/catastro_puno.geojson

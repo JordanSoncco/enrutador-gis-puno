@@ -3,6 +3,14 @@
   "name": "Puno Vectorial Claro (Protomaps v4)",
   "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
   "sources": {
+    "peru_macro": {
+      "type": "vector",
+      "url": "__PERU_PMTILES_URL__"
+    },
+    "peru_departamentos": {
+      "type": "geojson",
+      "data": "__PERU_DEPT_GEOJSON__"
+    },
     "protomaps": {
       "type": "vector",
       "url": "__PMTILES_URL__"
@@ -13,7 +21,62 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#F1F5F9"
+        "background-color": "#DBEAFE"
+      }
+    },
+    {
+      "id": "peru_macro_earth",
+      "type": "fill",
+      "source": "peru_macro",
+      "source-layer": "earth",
+      "maxzoom": 9,
+      "paint": {
+        "fill-color": "#F8FAFC"
+      }
+    },
+    {
+      "id": "peru_macro_water",
+      "type": "fill",
+      "source": "peru_macro",
+      "source-layer": "water",
+      "maxzoom": 9,
+      "paint": {
+        "fill-color": "#93C5FD"
+      }
+    },
+    {
+      "id": "peru_macro_roads",
+      "type": "line",
+      "source": "peru_macro",
+      "source-layer": "roads",
+      "maxzoom": 8.5,
+      "filter": ["in", ["get", "kind"], ["literal", ["highway", "major_road"]]],
+      "paint": {
+        "line-color": "#F59E0B",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 8, 2.0]
+      }
+    },
+    {
+      "id": "peru_dept_fill",
+      "type": "fill",
+      "source": "peru_departamentos",
+      "filter": ["==", ["get", "kind"], "dept_poly"],
+      "maxzoom": 9,
+      "paint": {
+        "fill-color": "#F1F5F9",
+        "fill-opacity": 0.45
+      }
+    },
+    {
+      "id": "peru_dept_borders",
+      "type": "line",
+      "source": "peru_departamentos",
+      "filter": ["==", ["get", "kind"], "dept_poly"],
+      "maxzoom": 11,
+      "paint": {
+        "line-color": "#64748B",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.5],
+        "line-opacity": 0.65
       }
     },
     {
@@ -207,6 +270,25 @@
         "text-color": "#1D4ED8",
         "text-halo-color": "#FFFFFF",
         "text-halo-width": 1.4
+      }
+    },
+    {
+      "id": "peru_dept_labels",
+      "type": "symbol",
+      "source": "peru_departamentos",
+      "filter": ["==", ["get", "kind"], "dept_label"],
+      "minzoom": 4,
+      "maxzoom": 9.5,
+      "layout": {
+        "text-field": ["get", "name"],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 4, 9.5, 8, 13],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#334155",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 1.6
       }
     },
     {
