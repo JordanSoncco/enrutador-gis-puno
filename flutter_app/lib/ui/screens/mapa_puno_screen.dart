@@ -16,6 +16,8 @@ import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
 import '../../features/municipal/municipal_controller.dart';
 import '../../features/municipal/municipal_engineering_sheet.dart';
+import '../../features/navigation/navigation_session_controller.dart';
+import '../../features/navigation/voice_guidance_service.dart';
 import '../../features/pois/poi_image_cache_service.dart';
 import '../../features/pois/poi_model.dart';
 import '../../features/pois/poi_repository.dart';
@@ -27,6 +29,7 @@ import '../../models/modo_transporte.dart';
 import '../theme/tema_organic.dart';
 import '../widgets/boton_brujula.dart';
 import '../widgets/globos_eta_ruta.dart';
+import '../widgets/navigation_hud_overlay.dart';
 import '../widgets/panel_conductor.dart';
 import '../widgets/panel_demostracion.dart';
 import '../widgets/panel_municipal.dart';
@@ -101,6 +104,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   late final PoiRepository _poiRepo;
   late final bool _poseePoiRepo;
   late final PoiImageCacheService _poiImageCache;
+  late final VoiceGuidanceService _voiceService;
+  late final NavigationSessionController _navController;
   List<PoiPlace> _poisVisibles = const [];
   PoiPlace? _poiSeleccionado;
   bool _modoSatelite = false;
@@ -124,6 +129,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _poseePoiRepo = true;
     }
     _poiImageCache = widget.poiImageCache ?? PoiImageCacheService();
+    _voiceService = VoiceGuidanceService();
+    _navController = NavigationSessionController(
+      voz: _voiceService,
+      onFueraDeRuta: _recalcularDesdeDesvio,
+    )..addListener(_onNavControllerChanged);
     _driverCtrl = DriverController(_grafo);
     _municipalCtrl = MunicipalController(_grafo);
     _grafo.addListener(_onGrafoChanged);
@@ -141,6 +151,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     _debouncePois?.cancel();
     _subGps?.cancel();
     _subBrujula?.cancel();
+    _navController.removeListener(_onNavControllerChanged);
+    _navController.dispose();
     GestorMapaOffline.instance.removeListener(_onGrafoChanged);
     _grafo.removeListener(_onGrafoChanged);
     if (_poseeGrafo) {
@@ -157,7 +169,50 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
   void _onGrafoChanged() {
     if (!mounted) return;
+    if (_navegacionActiva &&
+        _navController.activa &&
+        _navController.recalculando &&
+        _grafo.puntosPolilineaActiva.length >= 2) {
+      _navController.actualizarRutaRecalculada(
+        ruta: _grafo.rutaResultado,
+        modo: _modoTransporte,
+        polilineaActiva: _grafo.puntosPolilineaActiva,
+        instruccionesActivas: _grafo.instruccionesActivas,
+        distanciaOverride: _grafo.distanciaActiva,
+        duracionOverrideSegs: _grafo.duracionActivaSegundos,
+      );
+    }
     setState(() {});
+  }
+
+  void _onNavControllerChanged() {
+    if (!mounted) return;
+    if (_navController.activa &&
+        _navController.camaraCentrada &&
+        _navController.posicionActual != null) {
+      unawaited(_viewport?.animateTo(
+        center: _navController.posicionActual,
+        zoom: 17.5,
+        bearing: _navController.rumboActualGrados,
+        pitch: 50.0,
+        duration: const Duration(milliseconds: 220),
+      ));
+    }
+    setState(() {});
+  }
+
+  Future<void> _recalcularDesdeDesvio(LatLng pos) async {
+    final idNuevo = await _grafo.resolverToqueConductorAsync(
+      pos,
+      tolEsquinaM: 35.0,
+      tolCalleM: 90.0,
+    );
+    if (!mounted || idNuevo == null) return;
+    if (idNuevo != _grafo.origenSeleccionado) {
+      _grafo.fijarOrigen(idNuevo);
+    } else {
+      _grafo.recalcularRuta();
+    }
   }
 
   double _toleranciaMetros(double px) {
@@ -207,7 +262,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       setState(() => _herramientaMunicipal = HerramientaMunicipal.ninguna);
       _mostrarNotificacionMapa('Herramienta desactivada.', esAlerta: false);
     } else if (_navegacionActiva) {
-      setState(() => _navegacionActiva = false);
+      _salirNavegacionActiva();
     }
   }
 
@@ -845,9 +900,17 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _subGps = ServicioUbicacion.flujoUbicacion().listen((lectura) {
         if (!mounted) return;
         setState(() => _lecturaGpsActual = lectura);
+        if (_navController.activa &&
+            !_navController.enSimulacion &&
+            ServicioUbicacion.estaEnRegionPuno(lectura.posicion)) {
+          _navController.actualizarPosicionGps(
+            lectura.posicion,
+            heading: lectura.rumboGrados,
+          );
+          return;
+        }
         if ((_estadoGps == EstadoUbicacionGps.siguiendo ||
-                _estadoGps == EstadoUbicacionGps.siguiendoConBrujula ||
-                _navegacionActiva) &&
+                _estadoGps == EstadoUbicacionGps.siguiendoConBrujula) &&
             ServicioUbicacion.estaEnRegionPuno(lectura.posicion)) {
           if (_estadoGps == EstadoUbicacionGps.siguiendoConBrujula) {
             final rumbo = _rumboDispositivoGrados ?? lectura.rumboGrados;
@@ -945,6 +1008,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
             _estadoGps == EstadoUbicacionGps.siguiendoConBrujula)) {
       setState(() => _estadoGps = EstadoUbicacionGps.centrado);
     }
+    if (byGesture && _navController.activa && _navController.camaraCentrada) {
+      _navController.marcarCamaraCentrada(false);
+    }
     _boundsVisiblesCache = bounds;
     _zoomActualCache = zoom;
     _camaraTick.value++;
@@ -970,18 +1036,63 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _mostrarNotificacionMapa('Selecciona al menos una parada para iniciar la navegación.', esAlerta: true);
       return;
     }
-    if (_grafo.rutaResultado.tieneInalcanzables && _grafo.rutaResultado.puntosPolilinea.isEmpty) {
+    if (_grafo.rutaResultado.tieneInalcanzables && _grafo.puntosPolilineaActiva.isEmpty) {
       _mostrarNotificacionMapa('Destino inalcanzable por bloqueos viales', esAlerta: true);
       return;
     }
-    final orig = _grafo.esquinas[_grafo.origenSeleccionado!];
-    if (orig != null) _moverCamaraSegura(orig.posicion, 17.2);
+
+    _navController.iniciar(
+      ruta: _grafo.rutaResultado,
+      modo: _modoTransporte,
+      polilineaActiva: _grafo.puntosPolilineaActiva,
+      instruccionesActivas: _grafo.instruccionesActivas,
+      distanciaOverride: _grafo.distanciaActiva,
+      duracionOverrideSegs: _grafo.duracionActivaSegundos,
+    );
+    _iniciarStreamSeguimientoGps();
+
     setState(() {
+      _poiSeleccionado = null;
       _modoOperacion = ModoOperacion.conductor;
       _herramientaMunicipal = HerramientaMunicipal.ninguna;
       _navegacionActiva = true;
     });
+
+    final centro = _navController.posicionActual ?? _grafo.esquinas[_grafo.origenSeleccionado!]?.posicion;
+    unawaited(_viewport?.animateTo(
+      center: centro,
+      zoom: 17.5,
+      bearing: _navController.rumboActualGrados,
+      pitch: 50.0,
+    ));
+  }
+
+  void _salirNavegacionActiva() {
+    _navController.detener();
+    setState(() => _navegacionActiva = false);
+    unawaited(_viewport?.animateTo(
+      zoom: 15.4,
+      bearing: 0.0,
+      pitch: 0.0,
+    ));
     _animarHojaA(0.48);
+  }
+
+  void _reportarBloqueoRapidoEnNavegacion() {
+    final paso = _navController.pasoActual;
+    final jiron = paso?.nombreJiron;
+    if (jiron == null || jiron.isEmpty || jiron == 'Destino seleccionado') {
+      _mostrarNotificacionMapa('No hay calle identificada en este tramo para reportar.', esAlerta: false);
+      return;
+    }
+    final bloqueado = _grafo.jironesBloqueados.contains(jiron);
+    _grafo.alternarBloqueoJiron(jiron, !bloqueado);
+    _mostrarNotificacionMapa(
+      !bloqueado
+          ? 'Cierre reportado en $jiron • Recalculando ruta...'
+          : 'Reapertura reportada en $jiron',
+      esAlerta: !bloqueado,
+    );
   }
 
   void _abrirMenuDemostracion() {
@@ -1415,8 +1526,12 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         esquinasBloqueadas: _grafo.esquinasBloqueadas,
         modoRepartidor: _grafo.modoRepartidor,
         entregasCompletadas: _grafo.entregasCompletadas,
-        ubicacionGps: _lecturaGpsActual?.posicion,
-        rumboGpsGrados: _rumboDispositivoGrados ?? _lecturaGpsActual?.rumboGrados,
+        ubicacionGps: _navController.activa && _navController.enSimulacion
+            ? (_navController.posicionActual ?? _lecturaGpsActual?.posicion)
+            : _lecturaGpsActual?.posicion,
+        rumboGpsGrados: _navController.activa
+            ? _navController.rumboActualGrados
+            : (_rumboDispositivoGrados ?? _lecturaGpsActual?.rumboGrados),
         anclaNuevaCalle: _engancheInicioNuevaCalle?.posicion,
       ),
       previewGeoJson: MapStyleBuilder.construirPreviewGeoJson(
@@ -1559,9 +1674,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                       ),
                     ),
 
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  if (!_navegacionActiva)
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1620,7 +1736,53 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     ),
                   ),
 
-                  ValueListenableBuilder<double>(
+                  if (_navegacionActiva)
+                    NavigationHudOverlay(
+                      controller: _navController,
+                      voiceService: _voiceService,
+                      modoRepartidor: _grafo.modoRepartidor,
+                      indiceParadaActual: _grafo.entregasCompletadas.length + 1,
+                      totalParadas: _grafo.entregasCompletadas.length + _grafo.entregasSeleccionadas.length,
+                      onCentrar: () {
+                        _navController.marcarCamaraCentrada(true);
+                        unawaited(_viewport?.animateTo(
+                          center: _navController.posicionActual,
+                          zoom: 17.5,
+                          bearing: _navController.rumboActualGrados,
+                          pitch: 50.0,
+                        ));
+                      },
+                      onReportarBloqueoRapido: _reportarBloqueoRapidoEnNavegacion,
+                      onSalir: _salirNavegacionActiva,
+                      onMarcarParadaEntregada: _grafo.modoRepartidor && _grafo.entregasSeleccionadas.isNotEmpty
+                          ? () {
+                              final sigId = _grafo.rutaResultado.ordenEntregas.isNotEmpty
+                                  ? _grafo.rutaResultado.ordenEntregas.first
+                                  : _grafo.entregasSeleccionadas.first;
+                              _grafo.marcarParadaEntregada(sigId);
+                              if (_grafo.entregasSeleccionadas.isEmpty) {
+                                _salirNavegacionActiva();
+                                _mostrarNotificacionMapa('Todas las entregas completadas ✓', esAlerta: false);
+                              } else {
+                                _navController.actualizarRutaRecalculada(
+                                  ruta: _grafo.rutaResultado,
+                                  modo: _modoTransporte,
+                                  polilineaActiva: _grafo.puntosPolilineaActiva,
+                                  instruccionesActivas: _grafo.instruccionesActivas,
+                                  distanciaOverride: _grafo.distanciaActiva,
+                                  duracionOverrideSegs: _grafo.duracionActivaSegundos,
+                                );
+                              }
+                            }
+                          : null,
+                      onToggleVoz: () {
+                        _voiceService.toggleSilenciado();
+                        setState(() {});
+                      },
+                    ),
+
+                  if (!_navegacionActiva)
+                    ValueListenableBuilder<double>(
                     valueListenable: _fraccionHoja,
                     builder: (context, fraccion, _) {
                       final bottomControles = (altoDisponible * fraccion.clamp(0.15, 0.52)) + 14.0;
@@ -1691,7 +1853,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     },
                   ),
 
-                  NotificationListener<DraggableScrollableNotification>(
+                  if (!_navegacionActiva)
+                    NotificationListener<DraggableScrollableNotification>(
                     onNotification: (notif) {
                       if ((notif.extent - _fraccionHoja.value).abs() > 0.008) {
                         _fraccionHoja.value = notif.extent;

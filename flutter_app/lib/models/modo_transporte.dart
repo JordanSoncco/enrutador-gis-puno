@@ -90,11 +90,10 @@ enum ModoTransporte {
     return Duration(seconds: segundos < 60 ? 60 : segundos);
   }
 
-  /// Texto corto de tiempo estimado (ej. "12 min" o "1 h 05 min").
-  String formatearTiempo(double metros, {RutaResultado? ruta}) {
-    if (metros <= 0) return '0 min';
-    final dur = calcularDuracion(metros, ruta: ruta);
-    final totalMin = (dur.inSeconds / 60.0).ceil();
+  /// Texto corto de duración a partir de segundos exactos calculados en C++.
+  static String formatearDuracionSegundos(double segundos) {
+    if (segundos <= 0) return '0 min';
+    final totalMin = (segundos / 60.0).ceil();
     if (totalMin < 60) {
       return '$totalMin min';
     }
@@ -102,6 +101,13 @@ enum ModoTransporte {
     final mins = totalMin % 60;
     if (mins == 0) return '$horas h';
     return '$horas h ${mins.toString().padLeft(2, '0')} min';
+  }
+
+  /// Texto corto de tiempo estimado (ej. "12 min" o "1 h 05 min").
+  String formatearTiempo(double metros, {RutaResultado? ruta}) {
+    if (metros <= 0) return '0 min';
+    final dur = calcularDuracion(metros, ruta: ruta);
+    return formatearDuracionSegundos(dur.inSeconds.toDouble());
   }
 
   /// Texto de distancia formateado (ej. "3.88 km" o "420 m").
