@@ -19,7 +19,7 @@ Capacidades clave:
 | # | Decisión |
 |---|---|
 | 1 | Núcleo **C++20** modular `routing_core` (`native_engine/core/`) + fachada ligera `EnrutadorUrbano` (nombres de dominio en español, compatible con `main_cli.cpp`). |
-| 2 | **Core desacoplado híbrido:** Offline-First vía `dart:ffi` en `Isolate` persistente + target CMake opcional servidor (Fase 4). |
+| 2 | **Core desacoplado híbrido:** Offline-First vía `dart:ffi` en `Isolate` persistente + servidor HTTP C++ opcional (`enrutador_server`, `ENRUTADOR_BUILD_SERVER=ON`). |
 | 3 | Frontend **Android + Windows Desktop**; Fase 2: paquete oficial `maplibre` + `.pmtiles` tras `MapaViewportAdapter`. |
 | 4 | Ingesta catastral en C++ con **simdjson**, reproyección **UTM 19S (EPSG:32719) → EPSG:4326**, snapping/planar noding con **Dry-Run previo**; binario **PRV2** con elevación DEM 30 m. |
 | 5 | Suite académica completa + `IAceleradorRuteo` listo desde Fase 1 (CCH en Fase 4). |
@@ -32,9 +32,12 @@ Capacidades clave:
 Datos (PRV2 / GeoJSON UTM19S|WGS84)
    └─► CadastrePipeline (simdjson, snapping ≤2 m, noding, dangles ≤12 m)
           └─► GrafoVialCSR (CSR contiguo + DeltaOverlay + Bitsets + StringPool)
-                 ├─ FlatRTree (STR, map-matching)
-                 └─ IAceleradorRuteo (Dijkstra CSR → A* → CCH)
-                        └─► ffi_bridge (C ABI v2)  ◄─► Isolate Dart ◄─► UI Flutter
+                 ├── FlatRTree (STR, map-matching)
+                 ├── SearchIndex (Bloom Filter + B+Tree)
+                 ├── MstSolver / BellmanFordEnergySolver / MunicipalAnalytics
+                 └── IAceleradorRuteo (Dijkstra CSR → A* Bidir → CCH)
+                        ├─► ffi_bridge (C ABI v2) ◄─► Isolate Dart ◄─► UI Flutter (MapLibre)
+                        └─► enrutador_server (HTTP REST opcional C++20)
 ```
 
 ### 3.1 Estructura del monorepo
@@ -72,7 +75,7 @@ Cabecera 64 B (`"PRV2"`, versión, flags, nNodos, nAristas, nDirEdges, nGeom, nN
 - RF-06 (Fases 2-4) A\*/CCH, Bloom+B+Tree, TSP Held-Karp (≤15) / SA+2-opt (>15), Knapsack 0/1 y fraccional, MST Kruskal/Prim, Bellman-Ford con pesos energéticos negativos.
 
 ### 4.2 Contrato C ABI
-Se conservan las funciones `motor_*` v1 (`motor_crear`, `motor_destruir`, `motor_cargar_archivo`, `motor_cargar_geojson`, `motor_agregar_*`, `motor_bloquear_*`, `motor_calcular_recorrido[_modo]`, `motor_cargar_binario`, `motor_agregar_calle_flags`, `motor_eliminar_calle`, `motor_fijar_modo`) y se añaden v2: `motor_map_match`, `motor_calcular_ruta_proyectada`, `motor_analizar_geojson_catastro`, `motor_incorporar_geojson_catastro`, `motor_quitar_capa_catastro`, `motor_agregar_calle_manual`, `motor_obtener_estadisticas_grafo`. Dart reserva buffers con capacidad; C++ solo escribe y devuelve conteos; ninguna excepción cruza la frontera C.
+Se conservan las funciones `motor_*` v1 (`motor_crear` … `motor_fijar_modo`) y se añaden v2: `motor_map_match`, `motor_calcular_ruta_proyectada`, `motor_analizar_geojson_catastro`, `motor_incorporar_geojson_catastro`, `motor_quitar_capa_catastro`, `motor_agregar_calle_manual`, `motor_obtener_estadisticas_grafo`, `motor_buscar_prefijo`, `motor_existe_codigo_catastral_bloom`, `motor_obtener_estadisticas_busqueda`, `motor_centro_jiron`, `motor_obtener_coord_nodo`, `motor_exportar_geojson_capa`, `motor_fijar_algoritmo_ruteo` (modos 0..3), `motor_optimizar_carga_mochila`, `motor_preparar_cch`, `motor_obtener_estadisticas_cch`, `motor_calcular_mst_sector`, `motor_calcular_ruta_energetica` y `motor_optimizar_asfaltado_sector`. Dart reserva buffers con capacidad; C++ solo escribe y devuelve conteos; ninguna excepción cruza la frontera C.
 
 ### 4.3 Flutter
 - Motor nativo en `Isolate` persistente con `request_id` (descarta respuestas obsoletas).
@@ -92,7 +95,7 @@ Se conservan las funciones `motor_*` v1 (`motor_crear`, `motor_destruir`, `motor
 | 1 | `routing_core` CSR, PRV2+DEM, simdjson/UTM19S, STR R-Tree, FFI v2, Isolate | Hecha |
 | 2 | `maplibre` + `.pmtiles`, B+Tree + Bloom, retiro de `RedVialCompacta` | Hecha |
 | 3 | A\* bidireccional, TSP Held-Karp / SA+2-opt, Knapsack de carga | Hecha |
-| 4 | MST, Bellman-Ford, Knapsack asfaltado, CCH y escala Perú, servidor opcional | Pendiente |
+| 4 | MST, Bellman-Ford, Knapsack asfaltado, CCH y escala Perú, servidor opcional | Hecha |
 
 ## 7. VERIFICACIÓN
 - `main_cli`: 4/4 pruebas del subgrafo `assets/data/mapa.txt`.

@@ -7,9 +7,9 @@ Aplicación Flutter encargada de la interfaz gráfica, la renderización vectori
 - **`lib/core/engine/`**: Bindings generados manualmente sobre el contrato C ABI v1 + v2 (`routing_ffi_raw.dart`), worker en **`Isolate` persistente** con descartes por `request_id` (`routing_isolate.dart`) y cliente de alto nivel (`routing_engine_client.dart`).
 - **`lib/map/`**: Adaptador de cámara y geometrías (`mapa_viewport_adapter.dart`), constructor de estilos (`map_style_builder.dart`) y visor **`maplibre` `^0.4.1`** conectado al archivo `assets/data/puno_base.pmtiles` (`maplibre_viewport.dart`).
 - **`lib/features/`**:
-  - `routing/driver_controller.dart`: Cálculo de rutas multi-parada en el `Isolate` nativo con selección de modo de algoritmo (`Auto Fase 3`, `Legacy Dijkstra + Voraz`, `A* + Voraz`).
+  - `routing/driver_controller.dart`: Cálculo de rutas multi-parada en el `Isolate` nativo con selección de modo de algoritmo (`Auto Fase 3`, `CCH Fase 4`, `Legacy Dijkstra + Voraz`, `A* + Voraz`).
   - `cargo/cargo_optimizer_sheet.dart`: Modal interactivo de **Mochila Vehicular** (0/1 DP y Fraccional) conectado a `motor_optimizar_carga_mochila`.
-  - `municipal/municipal_controller.dart`: Bloqueo de esquinas, cuadras y jirones, trazado manual de vías y carga de capas GeoJSON catastrales con reporte Dry-Run.
+  - `municipal/municipal_controller.dart` y `municipal/municipal_engineering_sheet.dart`: Bloqueos dinámicos, trazado de vías, ingesta GeoJSON Dry-Run e **Ingeniería Municipal** (**MST Kruskal/Prim**, **Bellman-Ford EV** y **Presupuesto de Asfaltado** con visualización directa en capas GPU de MapLibre).
   - `search/search_service.dart`: Búsqueda instantánea por prefijo respaldada por **Bloom Filter + B+Tree** nativo.
 - **`lib/ui/`**: Pantallas (`mapa_puno_screen.dart`, `buscador_puno_screen.dart`) y paneles (`panel_conductor.dart`, `panel_municipal.dart`, `panel_demostracion.dart`).
 

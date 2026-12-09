@@ -10,9 +10,12 @@ Motor de enrutamiento geográfico, gestión catastral y optimización logística
 - **Cierres viales y ediciones en caliente (`DeltaOverlay`):** Bloqueo de esquinas, tramos y jirones completos en tiempo `O(k)` mediante *bitsets* e índice invertido, además de trazado manual de vías nuevas.
 - **Map-matching espacial sub-microsegundo:** Árbol **Flat STR R-Tree** y proyección continua de paradas virtuales `{edge_id, t}` sin mutar la topología base del grafo.
 - **Ruteo inteligente sin internet:**
+  - **CCH (Customizable Contraction Hierarchies):** Ordenamiento *Nested Dissection*, customización en milisegundos tras bloqueos viales y consultas mediante árbol de eliminación.
   - **A\* Bidireccional consistente** (sobre heurística geográfica Haversine/distancia mínima) y **Dijkstra CSR** con colas indexadas y `SearchContext` de reinicio `O(1)`.
+  - **Bellman-Ford / SPFA Energético:** Modelado físico sobre elevación DEM SRTM 30 m (`delta_z_dm`) con **pesos negativos reales** por frenado regenerativo y detección exacta de ciclos negativos.
   - **Optimización multi-parada (TSP):** Programación Dinámica exacta **Held-Karp** (`M <= 15` paradas) y heurística **Simulated Annealing + 2-opt / Or-opt** (`M > 15`).
-  - **Optimización de carga vehicular (Mochila / Knapsack):** **Mochila 0/1 (DP)** para bultos indivisibles y **Mochila Fraccional `O(N log N)`** para carga divisible.
+  - **Ingeniería Municipal y Carga:** **MST (Kruskal y Prim)** para redes óptimas por sector, **Presupuesto de Asfaltado** y **Mochila Vehicular** (**0/1 DP** y **Fraccional `O(N log N)`**).
+- **Servidor HTTP opcional (`enrutador_server`):** API REST local C++20 sin dependencias externas (`WinSock2`/POSIX + `simdjson`) habilitable con `-DENRUTADOR_BUILD_SERVER=ON`.
 - **Búsqueda instantánea offline:** **Filtro de Bloom** para rechazo temprano y árbol **B+Tree** en memoria para autocompletado por prefijo de jirones, POIs y códigos catastrales.
 - **Cartografía vectorial GPU:** Renderizado offline en Windows y Android a partir de `puno_base.pmtiles` con estilos diurno y nocturno personalizados.
 
@@ -26,11 +29,14 @@ Datos (PRV2 c/ DEM SRTM 30 m │ GeoJSON UTM19S / WGS84)
           └─► GrafoVialCSR (EdgeCSR contiguo de 24 B + DeltaOverlay + Bitsets + StringPool)
                  ├── FlatRTree (STR, map-matching espacial)
                  ├── SearchIndex (Bloom Filter + B+Tree)
+                 ├── MstSolver / BellmanFordEnergySolver / MunicipalAnalytics
                  └── IAceleradorRuteo
                         ├── BidirectionalAStarAccelerator
+                        ├── CchAccelerator (Nested Dissection + Elimination Tree)
                         ├── TspSolver (Held-Karp / SA + 2-opt + Or-opt)
                         └── KnapsackSolver (DP 0/1 y Fraccional)
-                               └─► ffi_bridge (C ABI v1 + v2) ◄──► Isolate Dart ◄──► Flutter + MapLibre GL
+                               ├─► ffi_bridge (C ABI v1 + v2) ◄──► Isolate Dart ◄──► Flutter + MapLibre GL
+                               └─► enrutador_server (HTTP REST opcional C++20)
 ```
 
 ### Decisiones Clave de Diseño
@@ -52,6 +58,10 @@ Datos (PRV2 c/ DEM SRTM 30 m │ GeoJSON UTM19S / WGS84)
 | Camino más corto punto a punto | **A\* Bidireccional** / **Dijkstra CSR** | Reducción del **72.5 %** de nodos expandidos vs Dijkstra | [`astar_bidirectional.hpp`](native_engine/core/include/routing_core/astar_bidirectional.hpp) |
 | Secuenciación multi-parada (TSP) | **Held-Karp (DP)** (`M <= 15`) / **SA + 2-opt / Or-opt** (`M > 15`) | Óptimo exacto `O(M^2 · 2^M)` para `M <= 15` | [`tsp_solver.hpp`](native_engine/core/include/routing_core/tsp_solver.hpp) |
 | Selección óptima de carga (Mochila) | **Knapsack 0/1 DP** y **Fraccional** | DP para ítems discretos y Greedy `O(N log N)` fraccional | [`knapsack_solver.hpp`](native_engine/core/include/routing_core/knapsack_solver.hpp) |
+| Aceleración jerárquica dinámica | **CCH** (*Nested Dissection* + *Elimination Tree*) | Topología independiente de pesos; re-customización en ms tras bloqueos | [`cch_accelerator.hpp`](native_engine/core/include/routing_core/cch_accelerator.hpp) |
+| Red mínima municipal | **MST Kruskal** (`Union-Find`) y **Prim** (`Min-Heap`) | Óptimo idéntico en bosques conexos/desconexos por sector | [`mst_solver.hpp`](native_engine/core/include/routing_core/mst_solver.hpp) |
+| Ruta energética EV (pesos negativos) | **Bellman-Ford / SPFA** sobre DEM SRTM 30 m | Soporta aristas negativas por regeneración y detecta ciclos negativos | [`bellman_ford_energy.hpp`](native_engine/core/include/routing_core/bellman_ford_energy.hpp) |
+| Presupuesto de asfaltado municipal | **MunicipalAnalytics** (`Knapsack` 0/1 DP + cota LP) | Priorización de jirones por impacto y brecha catastral | [`municipal_analytics.hpp`](native_engine/core/include/routing_core/municipal_analytics.hpp) |
 
 ---
 
@@ -70,6 +80,11 @@ Métricas medidas sobre la red regional de Puno (`flutter_app/assets/data/puno_r
 | **TSP Held-Karp exacto (`N = 12` / `N = 15`)** | **0.85 ms** (`627.24 km`) / **10.65 ms** (`636.57 km`) | Ahorro de distancia de **7.95 %** / **7.12 %** vs voraz |
 | **TSP SA + 2-opt / Or-opt (`N = 20` / `N = 30`)** | **0.68 ms** (`863.36 km`) / **0.97 ms** (`1008.01 km`) | Ahorro de distancia de **4.69 %** / **9.61 %** vs voraz |
 | **Mochila Vehicular (`N = 50`, `W = 500 kg`)** | **127.5 us** (`0/1 DP`, val `4097.0`) / **4.0 us** (`Fracc.`, val `4107.5`) | Empaque óptimo exacto local |
+| **CCH (`20` pares Puno, topo `84.13 ms`, custom `81.81 ms`)** | **418.4 us** (`645` nodos, `528,594` aristas CCH, `h = 505`) | **1,693.4 us** A\* (`11,090` nodos) / **2,888.3 us** Dijkstra (`6.9x`) |
+| **MST Sector Puno (Kruskal / Prim)** | **155.22 km** (`2,700` aristas, `4` comp.) en **2,022.0 us** / **2,263.0 us** | Red original `291.01 km` (**46.66 %** ahorro lineal) |
+| **Bellman-Ford Energético EV (Alto Puno → Lago)** | **-274.3 Wh** netos (**462.7 Wh** regenerados, `39` aristas neg.) | **4.03 ms** sobre corredor (`5,553` nodos) |
+| **Asfaltado Municipal (`S/ 1,500,000`)** | `32/60` proyectos (`S/ 1,483,306`), impacto `3,171.5` | Cota LP Fraccional `3,185.3`, tiempo **2,425.1 us** |
+| **Escala Nacional (`3,000,000` nodos, `11,993,000` aristas CSR)** | Construcción **288.7 ms**, RAM CSR **326.0 MB** (`113.9 B/nodo`) | A\* Bidir extremo a extremo en **1,015.9 ms** (`--scale-peru`) |
 
 ---
 
@@ -79,22 +94,23 @@ Métricas medidas sobre la red regional de Puno (`flutter_app/assets/data/puno_r
 .
 ├── assets/data/                  # Subgrafos de prueba y muestras GeoJSON/UTM19S
 ├── native_engine/                # Núcleo C++20 y librería compartida FFI
-│   ├── CMakeLists.txt            # Targets: routing_core, enrutador_puno, main_cli, benchmark, unit_tests
-│   ├── core/include/routing_core/# Headers del motor CSR, R-Tree, PRV2, simdjson, A*, TSP, Knapsack
+│   ├── CMakeLists.txt            # Targets: routing_core, enrutador_puno, main_cli, benchmark, unit_tests, enrutador_server
+│   ├── core/include/routing_core/# Headers CSR, R-Tree, PRV2, simdjson, A*, TSP, Knapsack, CCH, MST, Bellman-Ford
 │   ├── core/src/                 # Implementación C++20
 │   ├── include/                  # Fachada compatible (enrutador.hpp) y C ABI (ffi_bridge.h)
 │   ├── adapters/ffi/             # Puente C ABI v1 + v2 sin excepciones hacia Dart
+│   ├── server/http_server.cpp    # Servidor REST HTTP opcional (-DENRUTADOR_BUILD_SERVER=ON)
 │   ├── src/main_cli.cpp          # CLI de verificación sobre subgrafo de prueba
-│   ├── tests/                    # unit_tests.cpp y benchmark.cpp
+│   ├── tests/                    # unit_tests.cpp y benchmark.cpp (--scale-peru)
 │   └── third_party/simdjson/     # Amalgamación oficial simdjson
 ├── flutter_app/                  # Aplicación Flutter (Windows Desktop + Android)
 │   ├── assets/data/              # puno_region_v2.prv2 y puno_base.pmtiles offline
 │   ├── assets/styles/            # Estilos MapLibre oscuro y claro
 │   ├── lib/core/engine/          # Bindings dart:ffi, Worker Isolate persistente y cliente tipado
-│   ├── lib/features/             # Controladores de rutas, municipalidad, búsqueda y mochila de carga
-│   ├── lib/map/                  # Adaptador de viewport y capa MapLibre GL + PMTiles
+│   ├── lib/features/             # Controladores, Mochila de carga e Ingeniería Municipal (MST/EV/Asfaltado)
+│   ├── lib/map/                  # Adaptador de viewport y capas MapLibre GL + PMTiles
 │   ├── lib/ui/                   # Pantallas y paneles Conductor, Municipal, Buscador y Demostración
-│   └── test/                     # Suite de pruebas Flutter/Dart integrada con FFI nativo
+│   └── test/                     # Suite de pruebas Flutter/Dart integrada con FFI nativo (22/22 PASS)
 ├── tools/                        # Scripts Python del pipeline cartográfico (SRTM, PRV2, PMTiles, red OSM)
 └── proyecto_especificacion.md    # Especificación técnica (SSOT v2.0)
 ```
@@ -112,13 +128,14 @@ Métricas medidas sobre la red regional de Puno (`flutter_app/assets/data/puno_r
 ### 1. Compilar y probar el motor C++20 (`native_engine`)
 
 ```powershell
-cmake -S native_engine -B native_engine/build -DENRUTADOR_BUILD_CLI=ON -DENRUTADOR_BUILD_TESTS=ON
+cmake -S native_engine -B native_engine/build -DENRUTADOR_BUILD_CLI=ON -DENRUTADOR_BUILD_TESTS=ON -DENRUTADOR_BUILD_SERVER=ON
 cmake --build native_engine/build --config Release
 
-# Ejecutar pruebas unitarias, CLI de verificación y benchmarks
+# Ejecutar pruebas unitarias, CLI de verificación, benchmarks (3 M nodos) y servidor HTTP opcional
 .\native_engine\build\Release\unit_tests.exe
 .\native_engine\build\Release\main_cli.exe
-.\native_engine\build\Release\benchmark.exe
+.\native_engine\build\Release\benchmark.exe --scale-peru
+.\native_engine\build\Release\enrutador_server.exe --graph flutter_app/assets/data/puno_region_v2.prv2 --port 8080
 ```
 
 ### 2. Analizar, probar y compilar la app Flutter (`flutter_app`)
@@ -134,7 +151,7 @@ flutter build windows --debug
 flutter build apk --release
 ```
 
-Salida verificada de APK Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`): `120.71 MB` en `flutter_app/build/app/outputs/flutter-apk/app-release.apk`.
+Salida verificada de APK Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`): `121.56 MB` en `flutter_app/build/app/outputs/flutter-apk/app-release.apk`.
 
 ---
 
@@ -146,7 +163,7 @@ Salida verificada de APK Android (`arm64-v8a`, `armeabi-v7a`, `x86_64`): `120.71
 | **Fase 1** | Núcleo C++20 `routing_core` CSR, formato **PRV2** + DEM SRTM, ingesta `simdjson` + UTM 19S, **STR R-Tree**, C ABI v2 e `Isolate` Dart | Completada |
 | **Fase 2** | **MapLibre GL** + **PMTiles** GPU offline (Windows y Android), buscador **Bloom + B+Tree**, retiro de grafo duplicado en Dart | Completada |
 | **Fase 3** | **A\* Bidireccional**, **TSP Held-Karp (`M <= 15`) / SA + 2-opt / Or-opt (`M > 15`)** y **Mochila de Carga (`0/1 DP` y Fraccional)** + UI integrada | Completada |
-| **Fase 4** | MST (Kruskal/Prim), Bellman-Ford energético con pendientes, Knapsack de presupuesto municipal, CCH (Customizable Contraction Hierarchies) a escala Perú y servidor HTTP opcional | Pendiente |
+| **Fase 4** | **MST (Kruskal/Prim)**, **Bellman-Ford energético** sobre DEM, **Knapsack de asfaltado**, **CCH** (*Nested Dissection* + *Elimination Tree*), **Escala Perú (3 M nodos)** y **servidor HTTP opcional** | Completada |
 
 ---
 
