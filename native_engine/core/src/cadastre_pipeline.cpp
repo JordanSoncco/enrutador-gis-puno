@@ -268,6 +268,13 @@ CadastreReport CadastrePipeline::procesar(
                                         rln.via_flags |= VIA_SENTIDO_UNICO;
                                     }
                                 }
+                            } else if (pk == "junction") {
+                                std::string_view sv;
+                                if (pf.value().get_string().get(sv) == simdjson::SUCCESS) {
+                                    if (sv == "roundabout" || sv == "circular") {
+                                        rln.via_flags |= VIA_SENTIDO_UNICO;
+                                    }
+                                }
                             } else if (pk == "highway" || pk == "CLASE") {
                                 std::string_view sv;
                                 if (pf.value().get_string().get(sv) == simdjson::SUCCESS) {

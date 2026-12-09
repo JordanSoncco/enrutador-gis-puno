@@ -6,6 +6,7 @@ import 'routing_isolate.dart';
 
 export 'routing_isolate.dart'
     show
+        AlternativeRouteOutput,
         CadastreAnalyzeOutput,
         CargoItemInput,
         CargoSelectionOutput,
@@ -13,6 +14,8 @@ export 'routing_isolate.dart'
         EnergyRouteOutput,
         GraphStatsOutput,
         KnapsackOutput,
+        ManeuverStepOutput,
+        ModeEtasOutput,
         MstSectorOutput,
         PavingBudgetOutput,
         PavingSelectionOutput,
@@ -176,6 +179,100 @@ class RoutingEngineClient {
 
   Future<void> fijarAlgoritmoRuteo(int mode) =>
       _isolate.call<void>('fijarAlgoritmo', {'mode': mode});
+
+  Future<AlternativeRouteOutput> calcularRutaAlternativa({
+    required StopProjectionInput origin,
+    required StopProjectionInput target,
+    int modeMask = 3,
+    bool optimizeTime = true,
+  }) async {
+    final m = (await _isolate.call<Map>('rutaAlternativa', {
+      'origin': {
+        'stopId': origin.stopId,
+        'nodeExt': origin.nodeExt,
+        'edgeId': origin.edgeId,
+        'fractionT': origin.fractionT,
+        'lat': origin.lat,
+        'lon': origin.lon,
+      },
+      'target': {
+        'stopId': target.stopId,
+        'nodeExt': target.nodeExt,
+        'edgeId': target.edgeId,
+        'fractionT': target.fractionT,
+        'lat': target.lat,
+        'lon': target.lon,
+      },
+      'mask': modeMask,
+      'optimizeTime': optimizeTime,
+    }))
+        .cast<String, Object?>();
+    final flatPoly = (m['poly'] as List).cast<double>();
+    final poly = <LatLng>[];
+    for (int i = 0; i + 1 < flatPoly.length; i += 2) {
+      poly.add(LatLng(flatPoly[i], flatPoly[i + 1]));
+    }
+    return AlternativeRouteOutput(
+      found: m['found'] == true,
+      polilinea: poly,
+      distanciaTotal: (m['dist'] as num?)?.toDouble() ?? 0.0,
+      tiempoTotalS: (m['timeS'] as num?)?.toDouble() ?? 0.0,
+      computeTimeUs: (m['us'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+
+  Future<List<ManeuverStepOutput>> extraerManiobrasUltimaRuta({int routeIndex = 0}) async {
+    final rows = (await _isolate.call<List>('extraerManiobras', {'routeIndex': routeIndex})).cast<List>();
+    return rows
+        .map((r) => ManeuverStepOutput(
+              type: (r[0] as num).toInt(),
+              punto: LatLng((r[1] as num).toDouble(), (r[2] as num).toDouble()),
+              distanceM: (r[3] as num).toDouble(),
+              durationS: (r[4] as num).toDouble(),
+              bearingBefore: (r[5] as num).toDouble(),
+              bearingAfter: (r[6] as num).toDouble(),
+              streetName: r[7] as String,
+            ))
+        .toList();
+  }
+
+  Future<ModeEtasOutput> calcularEtasModos({
+    required StopProjectionInput origin,
+    required List<StopProjectionInput> deliveries,
+  }) async {
+    final vals = (await _isolate.call<List>('etasModos', {
+      'origin': {
+        'stopId': origin.stopId,
+        'nodeExt': origin.nodeExt,
+        'edgeId': origin.edgeId,
+        'fractionT': origin.fractionT,
+        'lat': origin.lat,
+        'lon': origin.lon,
+      },
+      'deliveries': deliveries
+          .map((d) => {
+                'stopId': d.stopId,
+                'nodeExt': d.nodeExt,
+                'edgeId': d.edgeId,
+                'fractionT': d.fractionT,
+                'lat': d.lat,
+                'lon': d.lon,
+              })
+          .toList(),
+    }))
+        .cast<num>();
+    if (vals.length < 8) return const ModeEtasOutput();
+    return ModeEtasOutput(
+      autoS: vals[0].toDouble(),
+      motoS: vals[1].toDouble(),
+      biciS: vals[2].toDouble(),
+      caminandoS: vals[3].toDouble(),
+      autoM: vals[4].toDouble(),
+      motoM: vals[5].toDouble(),
+      biciM: vals[6].toDouble(),
+      caminandoM: vals[7].toDouble(),
+    );
+  }
 
   Future<KnapsackOutput> optimizarCargaMochila({
     required List<CargoItemInput> items,

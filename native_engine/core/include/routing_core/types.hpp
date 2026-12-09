@@ -104,6 +104,38 @@ struct RouteResult {
     RouteTelemetry stats;
 };
 
+// Tipos de maniobra giro-a-giro (Turn-by-Turn)
+namespace ManeuverType {
+inline constexpr std::uint8_t DEPART = 0;
+inline constexpr std::uint8_t STRAIGHT = 1;
+inline constexpr std::uint8_t SLIGHT_RIGHT = 2;
+inline constexpr std::uint8_t RIGHT = 3;
+inline constexpr std::uint8_t SHARP_RIGHT = 4;
+inline constexpr std::uint8_t SLIGHT_LEFT = 5;
+inline constexpr std::uint8_t LEFT = 6;
+inline constexpr std::uint8_t SHARP_LEFT = 7;
+inline constexpr std::uint8_t UTURN = 8;
+inline constexpr std::uint8_t ROUNDABOUT = 9;
+inline constexpr std::uint8_t ARRIVE = 10;
+}  // namespace ManeuverType
+
+struct TurnManeuver {
+    std::uint8_t type = ManeuverType::STRAIGHT;
+    double lat = 0.0;
+    double lon = 0.0;
+    double distance_m = 0.0;
+    double duration_s = 0.0;
+    float bearing_before = 0.0f;
+    float bearing_after = 0.0f;
+    std::string street_name;
+};
+
+struct AlternativeRouteResult {
+    RouteResult primary;
+    bool has_alternative = false;
+    RouteResult alternative;
+};
+
 struct CadastreReport {
     bool ok = false;
     bool was_utm19s = false;

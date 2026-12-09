@@ -852,4 +852,100 @@ int32_t motor_optimizar_asfaltado_sector(
     }
 }
 
+// =========================================================================
+// C ABI v3 (Alternativas, Maniobras TBT, ETAs por modo)
+// =========================================================================
+
+int32_t motor_calcular_ruta_alternativa(
+    void* ptr,
+    const MotorStopPoint* origin,
+    const MotorStopPoint* target,
+    int32_t mode_mask,
+    bool optimize_time,
+    double* out_alt_lat,
+    double* out_alt_lon,
+    int32_t cap_poly,
+    int32_t* out_num_poly,
+    double* out_dist_m,
+    double* out_time_s,
+    double* out_compute_us) {
+    if (out_num_poly) *out_num_poly = 0;
+    if (out_dist_m) *out_dist_m = 0.0;
+    if (out_time_s) *out_time_s = 0.0;
+    if (out_compute_us) *out_compute_us = 0.0;
+    if (!ptr || !origin || !target) return 0;
+    try {
+        auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        const auto ar = core.calcularRutasConAlternativa(
+            aProjectedStop(*origin), aProjectedStop(*target), static_cast<std::uint8_t>(mode_mask), optimize_time);
+        if (!ar.has_alternative) return 0;
+        const auto& alt = ar.alternative;
+        const int32_t total = static_cast<int32_t>(alt.poly_lat.size());
+        if (out_alt_lat && out_alt_lon && cap_poly > 0) {
+            const int32_t n = std::min(total, cap_poly);
+            for (int32_t i = 0; i < n; ++i) {
+                out_alt_lat[i] = alt.poly_lat[i];
+                out_alt_lon[i] = alt.poly_lon[i];
+            }
+        }
+        if (out_num_poly) *out_num_poly = total;
+        if (out_dist_m) *out_dist_m = alt.stats.total_distance_m;
+        if (out_time_s) *out_time_s = alt.stats.total_time_s;
+        if (out_compute_us) *out_compute_us = alt.stats.compute_time_us;
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t motor_extraer_maniobras_ultima_ruta(
+    void* ptr,
+    int32_t route_index,
+    MotorManeuverStep* out_steps,
+    int32_t cap_steps) {
+    if (!ptr) return 0;
+    try {
+        const auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        const auto& steps = core.ultimasManiobras(route_index);
+        const int32_t total = static_cast<int32_t>(steps.size());
+        if (out_steps && cap_steps > 0) {
+            const int32_t n = std::min(total, cap_steps);
+            for (int32_t i = 0; i < n; ++i) {
+                std::memset(&out_steps[i], 0, sizeof(MotorManeuverStep));
+                out_steps[i].type = steps[i].type;
+                out_steps[i].lat = steps[i].lat;
+                out_steps[i].lon = steps[i].lon;
+                out_steps[i].distance_m = steps[i].distance_m;
+                out_steps[i].duration_s = steps[i].duration_s;
+                out_steps[i].bearing_before = steps[i].bearing_before;
+                out_steps[i].bearing_after = steps[i].bearing_after;
+                copiarCStrSeguro(out_steps[i].street_name, sizeof(out_steps[i].street_name), steps[i].street_name);
+            }
+        }
+        return total;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t motor_calcular_etas_modos(
+    void* ptr,
+    const MotorStopPoint* origin,
+    const MotorStopPoint* deliveries,
+    int32_t num_deliveries,
+    double* out_etas_s_4,
+    double* out_dists_m_4) {
+    if (!ptr || !origin || !deliveries || num_deliveries <= 0 || !out_etas_s_4 || !out_dists_m_4) return 0;
+    try {
+        auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        std::vector<routing_core::ProjectedStop> targets;
+        targets.reserve(static_cast<std::size_t>(num_deliveries));
+        for (int32_t i = 0; i < num_deliveries; ++i) targets.push_back(aProjectedStop(deliveries[i]));
+        core.calcularEtasModos(aProjectedStop(*origin), targets, out_etas_s_4, out_dists_m_4);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 }  // extern "C"

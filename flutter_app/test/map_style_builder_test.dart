@@ -88,6 +88,7 @@ void main() {
       expect(byId['pois_label'], isNotNull);
       expect(byId['peru_dept_borders'], isNotNull);
       expect(byId['peru_dept_labels'], isNotNull);
+      expect(byId['osm_road_oneway_arrows'], isNotNull);
     }
   });
 

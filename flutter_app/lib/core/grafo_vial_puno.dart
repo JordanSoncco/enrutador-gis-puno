@@ -2033,8 +2033,12 @@ class GrafoVialPuno extends ChangeNotifier {
     );
   }
 
-  /// Inserta formalmente la nueva calle bidireccional en el grafo y la sincroniza con C++.
-  CalleEdge confirmarNuevaCalle(PropuestaNuevaCalle propuesta, String nombreIngresado) {
+  /// Inserta formalmente la nueva calle en el grafo y la sincroniza con C++.
+  CalleEdge confirmarNuevaCalle(
+    PropuestaNuevaCalle propuesta,
+    String nombreIngresado, {
+    bool sentidoUnico = false,
+  }) {
     final nombreVia = nombreIngresado.trim().isEmpty
         ? 'Jr. Catastral #${_contadorCallesNuevas++}'
         : nombreIngresado.trim();
@@ -2133,6 +2137,7 @@ class GrafoVialPuno extends ChangeNotifier {
       geometria: [propuesta.inicio.posicion, propuesta.fin.posicion],
       esCatastro: true,
       fuente: 'manual',
+      flags: sentidoUnico ? 1 : 0,
     );
 
     _calles.add(nuevaCalle);
@@ -2151,6 +2156,7 @@ class GrafoVialPuno extends ChangeNotifier {
               lonV: propuesta.fin.posicion.longitude,
               metros: propuesta.metros,
               nombreJiron: nombreVia,
+              flagsVia: sentidoUnico ? 1 : 0,
             )
             .then((_) => refrescarOverlaysGeoJsonAsync()),
       );

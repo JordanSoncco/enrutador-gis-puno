@@ -332,6 +332,48 @@ FFI_EXPORT int32_t motor_optimizar_asfaltado_sector(
     int32_t cap_geojson,
     MotorPavingStats* out_stats);
 
+/* =========================================================================
+ * CONTRATO C ABI v3 - FASE B (Alternativas, Maniobras TBT, ETAs por modo)
+ * ========================================================================= */
+typedef struct {
+    uint8_t type;           /* 0=Depart..10=Arrive */
+    double  lat;
+    double  lon;
+    double  distance_m;
+    double  duration_s;
+    float   bearing_before;
+    float   bearing_after;
+    char    street_name[96];
+} MotorManeuverStep;
+
+FFI_EXPORT int32_t motor_calcular_ruta_alternativa(
+    void* ptr,
+    const MotorStopPoint* origin,
+    const MotorStopPoint* target,
+    int32_t mode_mask,
+    bool optimize_time,
+    double* out_alt_lat,
+    double* out_alt_lon,
+    int32_t cap_poly,
+    int32_t* out_num_poly,
+    double* out_dist_m,
+    double* out_time_s,
+    double* out_compute_us);
+
+FFI_EXPORT int32_t motor_extraer_maniobras_ultima_ruta(
+    void* ptr,
+    int32_t route_index,
+    MotorManeuverStep* out_steps,
+    int32_t cap_steps);
+
+FFI_EXPORT int32_t motor_calcular_etas_modos(
+    void* ptr,
+    const MotorStopPoint* origin,
+    const MotorStopPoint* deliveries,
+    int32_t num_deliveries,
+    double* out_etas_s_4,
+    double* out_dists_m_4);
+
 #ifdef __cplusplus
 }
 #endif

@@ -77,6 +77,64 @@ class ProjectedRouteOutput {
   });
 }
 
+class ManeuverStepOutput {
+  final int type;
+  final LatLng punto;
+  final double distanceM;
+  final double durationS;
+  final double bearingBefore;
+  final double bearingAfter;
+  final String streetName;
+
+  const ManeuverStepOutput({
+    required this.type,
+    required this.punto,
+    required this.distanceM,
+    required this.durationS,
+    required this.bearingBefore,
+    required this.bearingAfter,
+    required this.streetName,
+  });
+}
+
+class AlternativeRouteOutput {
+  final bool found;
+  final List<LatLng> polilinea;
+  final double distanciaTotal;
+  final double tiempoTotalS;
+  final double computeTimeUs;
+
+  const AlternativeRouteOutput({
+    required this.found,
+    this.polilinea = const [],
+    this.distanciaTotal = 0.0,
+    this.tiempoTotalS = 0.0,
+    this.computeTimeUs = 0.0,
+  });
+}
+
+class ModeEtasOutput {
+  final double autoS;
+  final double motoS;
+  final double biciS;
+  final double caminandoS;
+  final double autoM;
+  final double motoM;
+  final double biciM;
+  final double caminandoM;
+
+  const ModeEtasOutput({
+    this.autoS = 0.0,
+    this.motoS = 0.0,
+    this.biciS = 0.0,
+    this.caminandoS = 0.0,
+    this.autoM = 0.0,
+    this.motoM = 0.0,
+    this.biciM = 0.0,
+    this.caminandoM = 0.0,
+  });
+}
+
 class CargoItemInput {
   final int itemId;
   final double weightKg;
@@ -1131,6 +1189,144 @@ class DirectNativeEngine {
     }
   }
 
+  AlternativeRouteOutput calcularRutaAlternativa({
+    required StopProjectionInput origin,
+    required StopProjectionInput target,
+    int modeMask = 3,
+    bool optimizeTime = true,
+  }) {
+    const int capPoly = 131072;
+    final pOrig = calloc<MotorStopPoint>(1);
+    final pTgt = calloc<MotorStopPoint>(1);
+    final pLat = calloc<ffi.Double>(capPoly);
+    final pLon = calloc<ffi.Double>(capPoly);
+    final pNum = calloc<ffi.Int32>(1);
+    final pDist = calloc<ffi.Double>(1);
+    final pTime = calloc<ffi.Double>(1);
+    final pUs = calloc<ffi.Double>(1);
+    try {
+      pOrig.ref
+        ..stopId = origin.stopId
+        ..nodeExt = origin.nodeExt
+        ..edgeId = origin.edgeId
+        ..fractionT = origin.fractionT
+        ..lat = origin.lat
+        ..lon = origin.lon;
+      pTgt.ref
+        ..stopId = target.stopId
+        ..nodeExt = target.nodeExt
+        ..edgeId = target.edgeId
+        ..fractionT = target.fractionT
+        ..lat = target.lat
+        ..lon = target.lon;
+      final ok = raw.motorCalcularRutaAlternativa(
+        _ptr,
+        pOrig,
+        pTgt,
+        modeMask,
+        optimizeTime,
+        pLat,
+        pLon,
+        capPoly,
+        pNum,
+        pDist,
+        pTime,
+        pUs,
+      );
+      if (ok == 0) return const AlternativeRouteOutput(found: false);
+      final n = pNum.value.clamp(0, capPoly);
+      return AlternativeRouteOutput(
+        found: n >= 2,
+        polilinea: List<LatLng>.generate(n, (i) => LatLng(pLat[i], pLon[i])),
+        distanciaTotal: pDist.value,
+        tiempoTotalS: pTime.value,
+        computeTimeUs: pUs.value,
+      );
+    } finally {
+      calloc.free(pOrig);
+      calloc.free(pTgt);
+      calloc.free(pLat);
+      calloc.free(pLon);
+      calloc.free(pNum);
+      calloc.free(pDist);
+      calloc.free(pTime);
+      calloc.free(pUs);
+    }
+  }
+
+  List<ManeuverStepOutput> extraerManiobrasUltimaRuta({int routeIndex = 0}) {
+    const int capSteps = 2048;
+    final pSteps = calloc<MotorManeuverStep>(capSteps);
+    try {
+      final total = raw.motorExtraerManiobrasUltimaRuta(_ptr, routeIndex, pSteps, capSteps);
+      final n = total.clamp(0, capSteps);
+      final out = <ManeuverStepOutput>[];
+      for (int i = 0; i < n; i++) {
+        final s = pSteps[i];
+        out.add(ManeuverStepOutput(
+          type: s.type,
+          punto: LatLng(s.lat, s.lon),
+          distanceM: s.distanceM,
+          durationS: s.durationS,
+          bearingBefore: s.bearingBefore,
+          bearingAfter: s.bearingAfter,
+          streetName: decodeFixedCString(s.streetName, 96),
+        ));
+      }
+      return out;
+    } finally {
+      calloc.free(pSteps);
+    }
+  }
+
+  ModeEtasOutput calcularEtasModos({
+    required StopProjectionInput origin,
+    required List<StopProjectionInput> deliveries,
+  }) {
+    if (deliveries.isEmpty) return const ModeEtasOutput();
+    final nDel = deliveries.length;
+    final pOrig = calloc<MotorStopPoint>(1);
+    final pDel = calloc<MotorStopPoint>(nDel);
+    final pEtas = calloc<ffi.Double>(4);
+    final pDists = calloc<ffi.Double>(4);
+    try {
+      pOrig.ref
+        ..stopId = origin.stopId
+        ..nodeExt = origin.nodeExt
+        ..edgeId = origin.edgeId
+        ..fractionT = origin.fractionT
+        ..lat = origin.lat
+        ..lon = origin.lon;
+      for (int i = 0; i < nDel; i++) {
+        final d = deliveries[i];
+        pDel[i]
+          ..stopId = d.stopId
+          ..nodeExt = d.nodeExt
+          ..edgeId = d.edgeId
+          ..fractionT = d.fractionT
+          ..lat = d.lat
+          ..lon = d.lon;
+      }
+      final ok = raw.motorCalcularEtasModos(_ptr, pOrig, pDel, nDel, pEtas, pDists);
+      if (ok == 0) return const ModeEtasOutput();
+      return ModeEtasOutput(
+        autoS: pEtas[0],
+        motoS: pEtas[1],
+        biciS: pEtas[2],
+        caminandoS: pEtas[3],
+        autoM: pDists[0],
+        motoM: pDists[1],
+        biciM: pDists[2],
+        caminandoM: pDists[3],
+      );
+    } finally {
+      calloc.free(pOrig);
+      calloc.free(pDel);
+      calloc.free(pEtas);
+      calloc.free(pDists);
+    }
+  }
+
   CadastreAnalyzeOutput _leerReporte(MotorCadastreReport r) {
     return CadastreAnalyzeOutput(
       ok: r.ok != 0,
@@ -1642,6 +1838,106 @@ class RoutingEngineIsolate {
                         ])
                     .toList(),
               },
+            ]);
+            break;
+          case 'rutaAlternativa':
+            final oA = (args['origin'] as Map).cast<String, Object?>();
+            final tA = (args['target'] as Map).cast<String, Object?>();
+            final alt = engine.calcularRutaAlternativa(
+              origin: StopProjectionInput(
+                stopId: oA['stopId'] as int,
+                nodeExt: oA['nodeExt'] as int,
+                edgeId: oA['edgeId'] as int,
+                fractionT: oA['fractionT'] as double,
+                lat: oA['lat'] as double,
+                lon: oA['lon'] as double,
+              ),
+              target: StopProjectionInput(
+                stopId: tA['stopId'] as int,
+                nodeExt: tA['nodeExt'] as int,
+                edgeId: tA['edgeId'] as int,
+                fractionT: tA['fractionT'] as double,
+                lat: tA['lat'] as double,
+                lon: tA['lon'] as double,
+              ),
+              modeMask: args['mask'] as int,
+              optimizeTime: args['optimizeTime'] as bool,
+            );
+            final flatA = <double>[];
+            for (final p in alt.polilinea) {
+              flatA.add(p.latitude);
+              flatA.add(p.longitude);
+            }
+            hostPort.send(<Object?>[
+              id,
+              true,
+              <String, Object?>{
+                'found': alt.found,
+                'poly': flatA,
+                'dist': alt.distanciaTotal,
+                'timeS': alt.tiempoTotalS,
+                'us': alt.computeTimeUs,
+              },
+            ]);
+            break;
+          case 'extraerManiobras':
+            final steps = engine.extraerManiobrasUltimaRuta(
+              routeIndex: args['routeIndex'] as int,
+            );
+            hostPort.send(<Object?>[
+              id,
+              true,
+              steps
+                  .map((s) => <Object?>[
+                        s.type,
+                        s.punto.latitude,
+                        s.punto.longitude,
+                        s.distanceM,
+                        s.durationS,
+                        s.bearingBefore,
+                        s.bearingAfter,
+                        s.streetName,
+                      ])
+                  .toList(),
+            ]);
+            break;
+          case 'etasModos':
+            final oE = (args['origin'] as Map).cast<String, Object?>();
+            final dE = (args['deliveries'] as List).map((rawD) {
+              final d = (rawD as Map).cast<String, Object?>();
+              return StopProjectionInput(
+                stopId: d['stopId'] as int,
+                nodeExt: d['nodeExt'] as int,
+                edgeId: d['edgeId'] as int,
+                fractionT: d['fractionT'] as double,
+                lat: d['lat'] as double,
+                lon: d['lon'] as double,
+              );
+            }).toList();
+            final et = engine.calcularEtasModos(
+              origin: StopProjectionInput(
+                stopId: oE['stopId'] as int,
+                nodeExt: oE['nodeExt'] as int,
+                edgeId: oE['edgeId'] as int,
+                fractionT: oE['fractionT'] as double,
+                lat: oE['lat'] as double,
+                lon: oE['lon'] as double,
+              ),
+              deliveries: dE,
+            );
+            hostPort.send(<Object?>[
+              id,
+              true,
+              <double>[
+                et.autoS,
+                et.motoS,
+                et.biciS,
+                et.caminandoS,
+                et.autoM,
+                et.motoM,
+                et.biciM,
+                et.caminandoM,
+              ],
             ]);
             break;
           default:

@@ -582,6 +582,46 @@ int main() {
         }
     }
 
+    // Fase B (Comercial): oneway/roundabout en GeoJSON, ruta alternativa distinta, maniobras TBT y ETAs 4 modos
+    {
+        EnrutadorUrbano m_b;
+        const std::string geo_b = R"JSON({
+          "type": "FeatureCollection",
+          "features": [
+            {"type":"Feature","properties":{"origen":1,"destino":2,"jiron":"Av. Principal","oneway":"yes"},"geometry":{"type":"LineString","coordinates":[[-70.0220,-15.8400],[-70.0200,-15.8400]]}},
+            {"type":"Feature","properties":{"origen":2,"destino":3,"jiron":"Jr. Giro","oneway":"yes"},"geometry":{"type":"LineString","coordinates":[[-70.0200,-15.8400],[-70.0200,-15.8385]]}},
+            {"type":"Feature","properties":{"origen":1,"destino":4,"jiron":"Jr. Paralelo","oneway":"no"},"geometry":{"type":"LineString","coordinates":[[-70.0220,-15.8400],[-70.0220,-15.8385]]}},
+            {"type":"Feature","properties":{"origen":4,"destino":3,"jiron":"Jr. Norte","junction":"roundabout"},"geometry":{"type":"LineString","coordinates":[[-70.0220,-15.8385],[-70.0200,-15.8385]]}}
+          ]
+        })JSON";
+        routing_core::CadastreOptions opts;
+        opts.is_inline_json = true;
+        const auto cr = m_b.core().incorporarGeoJson(geo_b, "test_b", opts);
+        CHECK(cr.ok && cr.edges_added == 4, "Fase B: ingesta GeoJSON con oneway=yes y junction=roundabout");
+
+        // Ruta 3 -> 1: contramano para Auto (mask=3) bloqueado -> 0 nodos; a Pie (mask=0) permitido!
+        const auto r_auto_rev = m_b.core().calcularRutaProyectada(
+            routing_core::ProjectedStop{3, 3}, {routing_core::ProjectedStop{1, 1}}, 3, false);
+        const auto r_pie_rev = m_b.core().calcularRutaProyectada(
+            routing_core::ProjectedStop{3, 3}, {routing_core::ProjectedStop{1, 1}}, 0, false);
+        CHECK(!r_auto_rev.unreachable.empty() && r_pie_rev.unreachable.empty(),
+              "Fase B: Auto respeta oneway y roundabout mientras Pie transita en ambos sentidos");
+
+        // Ruta 1 -> 3: encuentra principal + alternativa distinta (por Jr. Paralelo/Norte), y genera maniobras + ETAs
+        const auto alt_res = m_b.core().calcularRutasConAlternativa(
+            routing_core::ProjectedStop{1, 1}, routing_core::ProjectedStop{3, 3}, 3, true);
+        const auto& man = m_b.core().ultimasManiobras(0);
+        double etas[4] = {}, dists[4] = {};
+        m_b.core().calcularEtasModos(
+            routing_core::ProjectedStop{1, 1}, {routing_core::ProjectedStop{3, 3}}, etas, dists);
+        CHECK(alt_res.has_alternative && alt_res.alternative.poly_lat.size() >= 2 &&
+                  man.size() >= 3 &&
+                  man.front().type == routing_core::ManeuverType::DEPART &&
+                  man.back().type == routing_core::ManeuverType::ARRIVE &&
+                  etas[0] > 0.0 && etas[1] > 0.0 && etas[2] > 0.0 && etas[3] > etas[0],
+              "Fase B: ruta alternativa distinta, maniobras Depart/Turn/Arrive y ETAs coherentes en 4 modos");
+    }
+
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";
     return fallos == 0 ? 0 : 1;
 }

@@ -289,100 +289,118 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
     final propuesta = prep.propuesta!;
     final ctrlNombre = TextEditingController(text: 'Jr. Los Incas');
-    final nombreConfirmado = await showDialog<String>(
+    bool esSentidoUnico = false;
+    final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) {
         final p = PaletaOrganic.of(ctx);
-        return AlertDialog(
-          backgroundColor: p.superficie,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Icon(Icons.add_road_rounded, color: p.violetaCatastro),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Registrar Nueva Calle',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: p.violetaCatastro.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.straighten_rounded, size: 17, color: p.violetaCatastro),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Distancia: ${propuesta.metros.toStringAsFixed(0)} metros (Doble sentido)',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textoPrincipal),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Nombre del nuevo jirón o pasaje:',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.textoSecundario),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: ctrlNombre,
-                autofocus: true,
-                style: TextStyle(color: p.textoPrincipal, fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: 'Ej. Jr. Los Incas',
-                  hintStyle: TextStyle(color: p.textoSecundario),
-                  filled: true,
-                  fillColor: p.fondoHoja,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: p.divisor),
+        return StatefulBuilder(
+          builder: (ctx, setStateDlg) => AlertDialog(
+            backgroundColor: p.superficie,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                Icon(Icons.add_road_rounded, color: p.violetaCatastro),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Registrar Nueva Calle',
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: p.textoPrincipal),
                   ),
                 ),
-                onSubmitted: (val) => Navigator.of(ctx).pop(val),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: p.violetaCatastro.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.straighten_rounded, size: 17, color: p.violetaCatastro),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Distancia: ${propuesta.metros.toStringAsFixed(0)} m (${esSentidoUnico ? "Un solo sentido" : "Doble sentido"})',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textoPrincipal),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Nombre del nuevo jirón o pasaje:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.textoSecundario),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: ctrlNombre,
+                  autofocus: true,
+                  style: TextStyle(color: p.textoPrincipal, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Ej. Jr. Los Incas',
+                    hintStyle: TextStyle(color: p.textoSecundario),
+                    filled: true,
+                    fillColor: p.fondoHoja,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: p.divisor),
+                    ),
+                  ),
+                  onSubmitted: (_) => Navigator.of(ctx).pop(true),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(
+                    'Calle de un solo sentido (oneway)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.textoPrincipal),
+                  ),
+                  value: esSentidoUnico,
+                  onChanged: (v) => setStateDlg(() => esSentidoUnico = v),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text('Cancelar', style: TextStyle(color: p.textoSecundario)),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: p.violetaCatastro,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                icon: const Icon(Icons.check_rounded, size: 17),
+                label: const Text('Insertar Calle'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: Text('Cancelar', style: TextStyle(color: p.textoSecundario)),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: p.violetaCatastro,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(ctrlNombre.text),
-              icon: const Icon(Icons.check_rounded, size: 17),
-              label: const Text('Insertar Calle'),
-            ),
-          ],
         );
       },
     );
 
     if (!mounted) return;
-    if (nombreConfirmado == null) {
+    if (confirmar != true) {
       setState(() => _engancheInicioNuevaCalle = null);
       return;
     }
 
-    final calleCreada = _grafo.confirmarNuevaCalle(propuesta, nombreConfirmado);
+    final calleCreada = _grafo.confirmarNuevaCalle(
+      propuesta,
+      ctrlNombre.text,
+      sentidoUnico: esSentidoUnico,
+    );
     setState(() => _engancheInicioNuevaCalle = null);
     _mostrarNotificacionConDeshacer(
       'Nueva vía "${calleCreada.nombreJiron}" (${calleCreada.metros.toStringAsFixed(1)} m) conectada al grafo.',

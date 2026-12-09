@@ -186,6 +186,19 @@ public:
                                        std::uint8_t mode_mask,
                                        bool optimize_time);
 
+    // Fase B (Comercial): rutas alternativas, maniobras TBT y ETAs por modo respetando oneway
+    AlternativeRouteResult calcularRutasConAlternativa(const ProjectedStop& origin,
+                                                       const ProjectedStop& target,
+                                                       std::uint8_t mode_mask,
+                                                       bool optimize_time);
+    void calcularEtasModos(const ProjectedStop& origin,
+                           const std::vector<ProjectedStop>& deliveries,
+                           double out_etas_s[4],
+                           double out_dists_m[4]);
+    const std::vector<TurnManeuver>& ultimasManiobras(int route_index = 0) const {
+        return route_index == 1 ? last_alt_maneuvers_ : last_primary_maneuvers_;
+    }
+
     // Fase 4: CCH + MST + Bellman-Ford Energetico + Presupuesto Asfaltado
     CchStats prepararCch(std::uint8_t mode_mask, bool optimize_time);
     CchStats estadisticasCch() const;
@@ -237,6 +250,9 @@ private:
     std::uint8_t routing_mode_ = ROUTING_MODE_AUTO_FASE3;
     std::unordered_map<std::string, std::uint32_t> layer_ids_;
     std::uint32_t next_layer_id_ = 10;
+    std::vector<TurnManeuver> last_primary_maneuvers_;
+    std::vector<TurnManeuver> last_alt_maneuvers_;
+    std::vector<EdgeId> last_primary_edges_;
 };
 
 }  // namespace routing_core

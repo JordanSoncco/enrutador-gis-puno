@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <unordered_set>
 
 namespace routing_core {
 
@@ -32,13 +33,134 @@ bool stopUsable(const GrafoVialCSR& g, const ProjectedStop& st, std::uint8_t mod
     return uv_ok || vu_ok;
 }
 
-// Corta una polilinea entre dos fracciones t0 y t1 en [0, 1] (en cualquier orden).
+struct TraversedSeg {
+    EdgeId edge_id = INVALID_EDGE;
+    double lat0 = 0.0;
+    double lon0 = 0.0;
+    double lat1 = 0.0;
+    double lon1 = 0.0;
+    double distance_m = 0.0;
+    double time_s = 0.0;
+    double bearing_start = 0.0;
+    double bearing_end = 0.0;
+    std::string street_name;
+    bool is_roundabout = false;
+};
+
+double bearing_deg(double lat1, double lon1, double lat2, double lon2) {
+    const double mid_lat = (lat1 + lat2) * 0.5;
+    const double dx = (lon2 - lon1) * std::cos(deg2rad(mid_lat));
+    const double dy = (lat2 - lat1);
+    if (std::abs(dx) < 1e-12 && std::abs(dy) < 1e-12) return 0.0;
+    double b = std::atan2(dx, dy) * (180.0 / PI);
+    if (b < 0.0) b += 360.0;
+    return b;
+}
+
+double wrap_delta_deg(double a, double b) {
+    double d = b - a;
+    while (d > 180.0) d -= 360.0;
+    while (d <= -180.0) d += 360.0;
+    return d;
+}
+
+std::uint8_t classify_turn_angle(double delta_deg) {
+    const double ad = std::abs(delta_deg);
+    if (ad < 25.0) return ManeuverType::STRAIGHT;
+    if (ad >= 165.0) return ManeuverType::UTURN;
+    if (delta_deg > 0.0) {
+        if (delta_deg < 60.0) return ManeuverType::SLIGHT_RIGHT;
+        if (delta_deg < 125.0) return ManeuverType::RIGHT;
+        return ManeuverType::SHARP_RIGHT;
+    } else {
+        if (delta_deg > -60.0) return ManeuverType::SLIGHT_LEFT;
+        if (delta_deg > -125.0) return ManeuverType::LEFT;
+        return ManeuverType::SHARP_LEFT;
+    }
+}
+
+void segBearingsFromPolyline(const std::vector<double>& la, const std::vector<double>& lo,
+                             double& out_b0, double& out_b1) {
+    if (la.size() < 2) {
+        out_b0 = 0.0;
+        out_b1 = 0.0;
+        return;
+    }
+    std::size_t k0 = 1;
+    while (k0 + 1 < la.size() && equirect_m(la[0], lo[0], la[k0], lo[k0]) < 1.5) ++k0;
+    out_b0 = bearing_deg(la[0], lo[0], la[k0], lo[k0]);
+
+    std::size_t k1 = la.size() - 2;
+    while (k1 > 0 && equirect_m(la[k1], lo[k1], la.back(), lo.back()) < 1.5) --k1;
+    out_b1 = bearing_deg(la[k1], lo[k1], la.back(), lo.back());
+}
+
+std::vector<TurnManeuver> buildManeuversFromSegments(const std::vector<TraversedSeg>& segs) {
+    std::vector<TurnManeuver> out;
+    if (segs.empty()) return out;
+
+    TurnManeuver cur;
+    cur.type = ManeuverType::DEPART;
+    cur.lat = segs.front().lat0;
+    cur.lon = segs.front().lon0;
+    cur.distance_m = segs.front().distance_m;
+    cur.duration_s = segs.front().time_s;
+    cur.bearing_before = static_cast<float>(segs.front().bearing_start);
+    cur.bearing_after = static_cast<float>(segs.front().bearing_start);
+    cur.street_name = segs.front().street_name;
+
+    for (std::size_t i = 1; i < segs.size(); ++i) {
+        const auto& prev = segs[i - 1];
+        const auto& s = segs[i];
+        const double delta = wrap_delta_deg(prev.bearing_end, s.bearing_start);
+        const bool same_street = (!prev.street_name.empty() && prev.street_name == s.street_name);
+        const std::uint8_t turn = classify_turn_angle(delta);
+
+        if (same_street && std::abs(delta) < 35.0) {
+            cur.distance_m += s.distance_m;
+            cur.duration_s += s.time_s;
+            continue;
+        }
+        if (turn == ManeuverType::STRAIGHT && same_street) {
+            cur.distance_m += s.distance_m;
+            cur.duration_s += s.time_s;
+            continue;
+        }
+
+        out.push_back(cur);
+        cur = TurnManeuver{};
+        cur.type = s.is_roundabout ? ManeuverType::ROUNDABOUT : turn;
+        cur.lat = s.lat0;
+        cur.lon = s.lon0;
+        cur.distance_m = s.distance_m;
+        cur.duration_s = s.time_s;
+        cur.bearing_before = static_cast<float>(prev.bearing_end);
+        cur.bearing_after = static_cast<float>(s.bearing_start);
+        cur.street_name = s.street_name;
+    }
+    out.push_back(cur);
+
+    TurnManeuver arr;
+    arr.type = ManeuverType::ARRIVE;
+    arr.lat = segs.back().lat1;
+    arr.lon = segs.back().lon1;
+    arr.distance_m = 0.0;
+    arr.duration_s = 0.0;
+    arr.bearing_before = static_cast<float>(segs.back().bearing_end);
+    arr.bearing_after = static_cast<float>(segs.back().bearing_end);
+    arr.street_name = segs.back().street_name;
+    out.push_back(arr);
+    return out;
+}
+
 void appendSubPolyline(const std::vector<double>& la,
                        const std::vector<double>& lo,
                        double t0,
                        double t1,
                        std::vector<double>& out_lat,
-                       std::vector<double>& out_lon) {
+                       std::vector<double>& out_lon,
+                       std::vector<double>* seg_lat_out = nullptr,
+                       std::vector<double>* seg_lon_out = nullptr) {
     if (la.size() < 2) return;
     t0 = std::clamp(t0, 0.0, 1.0);
     t1 = std::clamp(t1, 0.0, 1.0);
@@ -89,6 +211,10 @@ void appendSubPolyline(const std::vector<double>& la,
         std::reverse(seg_la.begin(), seg_la.end());
         std::reverse(seg_lo.begin(), seg_lo.end());
     }
+    if (seg_lat_out && seg_lon_out) {
+        *seg_lat_out = seg_la;
+        *seg_lon_out = seg_lo;
+    }
     for (std::size_t i = 0; i < seg_la.size(); ++i) {
         if (!out_lat.empty() && std::abs(out_lat.back() - seg_la[i]) < 1e-7 &&
             std::abs(out_lon.back() - seg_lo[i]) < 1e-7) {
@@ -104,7 +230,9 @@ void appendEdgeGeometry(const GrafoVialCSR& g,
                         NodeId from_u,
                         NodeId to_v,
                         std::vector<double>& out_lat,
-                        std::vector<double>& out_lon) {
+                        std::vector<double>& out_lon,
+                        std::vector<double>* seg_lat_out = nullptr,
+                        std::vector<double>* seg_lon_out = nullptr) {
     std::vector<double> la, lo;
     g.edgeGeometry(eid, la, lo);
     if (la.size() < 2) return;
@@ -112,6 +240,10 @@ void appendEdgeGeometry(const GrafoVialCSR& g,
     if (info.u == to_v && info.v == from_u) {
         std::reverse(la.begin(), la.end());
         std::reverse(lo.begin(), lo.end());
+    }
+    if (seg_lat_out && seg_lon_out) {
+        *seg_lat_out = la;
+        *seg_lon_out = lo;
     }
     for (std::size_t i = 0; i < la.size(); ++i) {
         if (!out_lat.empty() && std::abs(out_lat.back() - la[i]) < 1e-7 &&
@@ -363,31 +495,55 @@ void appendLegToRouteResult(const GrafoVialCSR& g,
                             const ProjectedStop& from,
                             const ProjectedStop& to,
                             const PointToPointPath& path,
-                            RouteResult& res) {
+                            RouteResult& res,
+                            std::vector<TraversedSeg>* out_segs = nullptr,
+                            std::vector<EdgeId>* out_edges = nullptr) {
     auto push_ext = [&](std::int32_t ext) {
         if (res.external_nodes.empty() || res.external_nodes.back() != ext) {
             res.external_nodes.push_back(ext);
         }
     };
+    auto record_seg = [&](EdgeId eid, const EdgeInfo& info, double span_d, double span_t,
+                          const std::vector<double>& sla, const std::vector<double>& slo) {
+        if (out_edges && eid != INVALID_EDGE) out_edges->push_back(eid);
+        if (!out_segs || sla.size() < 2) return;
+        TraversedSeg seg;
+        seg.edge_id = eid;
+        seg.lat0 = sla.front();
+        seg.lon0 = slo.front();
+        seg.lat1 = sla.back();
+        seg.lon1 = slo.back();
+        seg.distance_m = span_d;
+        seg.time_s = span_t;
+        segBearingsFromPolyline(sla, slo, seg.bearing_start, seg.bearing_end);
+        seg.street_name = std::string(g.pool().get(info.name));
+        out_segs->push_back(std::move(seg));
+    };
 
     if (path.same_edge_direct) {
-        std::vector<double> la, lo;
+        std::vector<double> la, lo, sla, slo;
         g.edgeGeometry(from.edge_id, la, lo);
-        appendSubPolyline(la, lo, from.fraction_t, to.fraction_t, res.poly_lat, res.poly_lon);
+        appendSubPolyline(la, lo, from.fraction_t, to.fraction_t, res.poly_lat, res.poly_lon, &sla, &slo);
         const EdgeInfo info = g.edgeInfo(from.edge_id);
         const double span = std::abs(to.fraction_t - from.fraction_t);
-        res.stats.total_distance_m += span * info.distance_m;
-        res.stats.total_time_s += span * info.travel_time_s;
+        const double d = span * info.distance_m;
+        const double t = span * info.travel_time_s;
+        res.stats.total_distance_m += d;
+        res.stats.total_time_s += t;
+        record_seg(from.edge_id, info, d, t, sla, slo);
     } else if (!path.nodes.empty()) {
         if (from.node_ext <= 0 && path.start_node != INVALID_NODE) {
             const EdgeInfo info_s = g.edgeInfo(from.edge_id);
             const double t_end = (path.start_node == info_s.v) ? 1.0 : 0.0;
-            std::vector<double> la, lo;
+            std::vector<double> la, lo, sla, slo;
             g.edgeGeometry(from.edge_id, la, lo);
-            appendSubPolyline(la, lo, from.fraction_t, t_end, res.poly_lat, res.poly_lon);
+            appendSubPolyline(la, lo, from.fraction_t, t_end, res.poly_lat, res.poly_lon, &sla, &slo);
             const double span = std::abs(t_end - from.fraction_t);
-            res.stats.total_distance_m += span * info_s.distance_m;
-            res.stats.total_time_s += span * info_s.travel_time_s;
+            const double d = span * info_s.distance_m;
+            const double t = span * info_s.travel_time_s;
+            res.stats.total_distance_m += d;
+            res.stats.total_time_s += t;
+            record_seg(from.edge_id, info_s, d, t, sla, slo);
             push_ext(g.externoDeNodo(path.start_node));
         } else {
             push_ext(g.externoDeNodo(path.start_node));
@@ -400,19 +556,24 @@ void appendLegToRouteResult(const GrafoVialCSR& g,
             const EdgeInfo einfo = g.edgeInfo(eid);
             res.stats.total_distance_m += einfo.distance_m;
             res.stats.total_time_s += einfo.travel_time_s;
-            appendEdgeGeometry(g, eid, u, v, res.poly_lat, res.poly_lon);
+            std::vector<double> sla, slo;
+            appendEdgeGeometry(g, eid, u, v, res.poly_lat, res.poly_lon, &sla, &slo);
+            record_seg(eid, einfo, einfo.distance_m, einfo.travel_time_s, sla, slo);
             push_ext(g.externoDeNodo(v));
         }
 
         if (to.node_ext <= 0 && path.target_entry_edge != INVALID_EDGE && path.exit_node != INVALID_NODE) {
             const EdgeInfo info_d = g.edgeInfo(path.target_entry_edge);
             const double t_start = (path.exit_node == info_d.u) ? 0.0 : 1.0;
-            std::vector<double> la, lo;
+            std::vector<double> la, lo, sla, slo;
             g.edgeGeometry(path.target_entry_edge, la, lo);
-            appendSubPolyline(la, lo, t_start, to.fraction_t, res.poly_lat, res.poly_lon);
+            appendSubPolyline(la, lo, t_start, to.fraction_t, res.poly_lat, res.poly_lon, &sla, &slo);
             const double span = std::abs(to.fraction_t - t_start);
-            res.stats.total_distance_m += span * info_d.distance_m;
-            res.stats.total_time_s += span * info_d.travel_time_s;
+            const double d = span * info_d.distance_m;
+            const double t = span * info_d.travel_time_s;
+            res.stats.total_distance_m += d;
+            res.stats.total_time_s += t;
+            record_seg(path.target_entry_edge, info_d, d, t, sla, slo);
         }
     }
 
@@ -522,6 +683,8 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ)
             ? (deliveries.size() > 1 ? SOLVER_DIJKSTRA_VORAZ : SOLVER_DIJKSTRA_CSR)
             : (routing_mode_ == ROUTING_MODE_CCH_FASE4 ? SOLVER_CCH : SOLVER_ASTAR_BIDIR);
+    last_primary_edges_.clear();
+    last_primary_maneuvers_.clear();
     if (deliveries.empty()) return res;
 
     if (!stopUsable(grafo_, origin, mode_mask)) {
@@ -531,6 +694,8 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
 
     res.external_nodes.push_back(origin.node_ext > 0 ? origin.node_ext : origin.stop_id);
     std::uint32_t total_expanded = 0;
+    std::vector<TraversedSeg> segs;
+    std::vector<EdgeId> used_edges;
 
     // Modo legacy comparativo (Dijkstra CSR + TSP Voraz) o modo A* + Voraz
     if (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ || routing_mode_ == ROUTING_MODE_ASTAR_VORAZ) {
@@ -573,13 +738,15 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
             }
             total_expanded += leg.nodes_expanded;
             visitado[j_sel] = true;
-            appendLegToRouteResult(grafo_, actual, deliveries[j_sel], leg, res);
+            appendLegToRouteResult(grafo_, actual, deliveries[j_sel], leg, res, &segs, &used_edges);
             res.delivery_order.push_back(deliveries[j_sel].stop_id);
             actual = deliveries[j_sel];
         }
         for (std::size_t j = 0; j < deliveries.size(); ++j) {
             if (!visitado[j]) res.unreachable.push_back(deliveries[j].stop_id);
         }
+        last_primary_edges_ = std::move(used_edges);
+        last_primary_maneuvers_ = buildManeuversFromSegments(segs);
         const auto t1 = std::chrono::steady_clock::now();
         res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
         res.stats.nodes_expanded = total_expanded;
@@ -595,12 +762,14 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         PointToPointPath leg;
         if (leg_solver->shortestPathOneToOne(grafo_, origin, deliveries[0], mode_mask, optimize_time, leg) && leg.found) {
             total_expanded = leg.nodes_expanded;
-            appendLegToRouteResult(grafo_, origin, deliveries[0], leg, res);
+            appendLegToRouteResult(grafo_, origin, deliveries[0], leg, res, &segs, &used_edges);
             res.delivery_order.push_back(deliveries[0].stop_id);
         } else {
             total_expanded = leg.nodes_expanded;
             res.unreachable.push_back(deliveries[0].stop_id);
         }
+        last_primary_edges_ = std::move(used_edges);
+        last_primary_maneuvers_ = buildManeuversFromSegments(segs);
         res.stats.solver_code = use_cch ? SOLVER_CCH : SOLVER_ASTAR_BIDIR;
         const auto t1 = std::chrono::steady_clock::now();
         res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
@@ -644,7 +813,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         PointToPointPath leg;
         if (leg_solver->shortestPathOneToOne(grafo_, origin, reach_stops[0], mode_mask, optimize_time, leg) && leg.found) {
             total_expanded += leg.nodes_expanded;
-            appendLegToRouteResult(grafo_, origin, reach_stops[0], leg, res);
+            appendLegToRouteResult(grafo_, origin, reach_stops[0], leg, res, &segs, &used_edges);
             res.delivery_order.push_back(reach_stops[0].stop_id);
         } else {
             unreach_flag[reach_idx[0]] = true;
@@ -707,7 +876,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
                 break;
             }
             total_expanded += leg.nodes_expanded;
-            appendLegToRouteResult(grafo_, actual, nxt, leg, res);
+            appendLegToRouteResult(grafo_, actual, nxt, leg, res, &segs, &used_edges);
             res.delivery_order.push_back(nxt.stop_id);
             actual = nxt;
         }
@@ -717,10 +886,251 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         if (unreach_flag[j]) res.unreachable.push_back(deliveries[j].stop_id);
     }
 
+    last_primary_edges_ = std::move(used_edges);
+    last_primary_maneuvers_ = buildManeuversFromSegments(segs);
+
     const auto t1 = std::chrono::steady_clock::now();
     res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
     res.stats.nodes_expanded = total_expanded;
     return res;
+}
+
+AlternativeRouteResult RoutingEngine::calcularRutasConAlternativa(const ProjectedStop& origin,
+                                                                  const ProjectedStop& target,
+                                                                  std::uint8_t mode_mask,
+                                                                  bool optimize_time) {
+    AlternativeRouteResult out;
+    out.primary = calcularRutaProyectada(origin, {target}, mode_mask, optimize_time);
+    last_alt_maneuvers_.clear();
+
+    if (out.primary.poly_lat.size() < 2 || last_primary_edges_.empty()) return out;
+
+    const auto saved_edges = last_primary_edges_;
+    const auto saved_maneuvers = last_primary_maneuvers_;
+
+    std::vector<std::uint8_t> pen(grafo_.totalEdgeIds(), 0);
+    for (EdgeId eid : saved_edges) {
+        if (eid < pen.size()) pen[eid] = 1;
+    }
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::size_t N = grafo_.numNodes();
+    ctx_.reset(N);
+
+    if (origin.node_ext > 0) {
+        const NodeId s = grafo_.nodoDeExterno(origin.node_ext);
+        if (s == INVALID_NODE || !grafo_.nodoVivo(s) || grafo_.isNodeBlocked(s)) return out;
+        ctx_.setDist(s, 0.0f, INVALID_NODE, INVALID_EDGE);
+        ctx_.heapPush(0.0f, s);
+    } else if (origin.edge_id != INVALID_EDGE && grafo_.edgeUsable(origin.edge_id) && !grafo_.isEdgeBlocked(origin.edge_id)) {
+        const EdgeInfo info = grafo_.edgeInfo(origin.edge_id);
+        const float w = (optimize_time ? info.travel_time_s : info.distance_m);
+        const float t = static_cast<float>(std::clamp(origin.fraction_t, 0.0, 1.0));
+        if ((info.flags_uv & mode_mask) == 0 && !grafo_.isNodeBlocked(info.v)) {
+            const float c_v = (1.0f - t) * w;
+            ctx_.setDist(info.v, c_v, INVALID_NODE, origin.edge_id);
+            ctx_.heapPush(c_v, info.v);
+        }
+        if ((info.flags_vu & mode_mask) == 0 && !grafo_.isNodeBlocked(info.u)) {
+            const float c_u = t * w;
+            if (c_u < ctx_.getDist(info.u)) {
+                ctx_.setDist(info.u, c_u, INVALID_NODE, origin.edge_id);
+                ctx_.heapPush(c_u, info.u);
+            }
+        }
+    } else {
+        return out;
+    }
+
+    NodeId watch_a = INVALID_NODE, watch_b = INVALID_NODE;
+    if (target.node_ext > 0) {
+        watch_a = grafo_.nodoDeExterno(target.node_ext);
+    } else if (target.edge_id != INVALID_EDGE && grafo_.edgeUsable(target.edge_id)) {
+        const EdgeInfo tinfo = grafo_.edgeInfo(target.edge_id);
+        if ((tinfo.flags_uv & mode_mask) == 0) watch_a = tinfo.u;
+        if ((tinfo.flags_vu & mode_mask) == 0) watch_b = tinfo.v;
+    }
+
+    float best_goal_pen = INF_DIST;
+    while (!ctx_.heap.empty()) {
+        const auto [d_cur, u] = ctx_.heapPop();
+        if (d_cur > ctx_.getDist(u)) continue;
+        if (d_cur > best_goal_pen) break;
+        ++ctx_.last_expanded;
+
+        if (u == watch_a || u == watch_b) {
+            if (target.node_ext > 0) {
+                best_goal_pen = d_cur;
+                break;
+            }
+        }
+
+        grafo_.forEachOutgoing(u, [&](const EdgeCSR& ed) {
+            if ((ed.flags & mode_mask) != 0) return;
+            if (grafo_.isEdgeBlocked(ed.base_edge_id) || grafo_.isNodeBlocked(ed.target)) return;
+            const float base_w = optimize_time ? ed.travel_time_s : ed.distance_m;
+            const float mult = (ed.base_edge_id < pen.size() && pen[ed.base_edge_id]) ? 1.65f : 1.0f;
+            const float nd = d_cur + base_w * mult;
+            if (nd < ctx_.getDist(ed.target)) {
+                ctx_.setDist(ed.target, nd, u, ed.base_edge_id);
+                ctx_.heapPush(nd, ed.target);
+            }
+        });
+    }
+
+    // Reconstruccion de alternativa
+    PointToPointPath alt_leg;
+    NodeId exit_n = INVALID_NODE;
+    EdgeId entry_edge = INVALID_EDGE;
+    if (target.node_ext > 0) {
+        const NodeId t_nid = grafo_.nodoDeExterno(target.node_ext);
+        if (t_nid != INVALID_NODE && ctx_.visited(t_nid)) {
+            exit_n = t_nid;
+        }
+    } else if (target.edge_id != INVALID_EDGE && grafo_.edgeUsable(target.edge_id)) {
+        const EdgeInfo dinfo = grafo_.edgeInfo(target.edge_id);
+        const double w = optimize_time ? dinfo.travel_time_s : dinfo.distance_m;
+        const double tf = std::clamp(target.fraction_t, 0.0, 1.0);
+        double best_c = INF_COST;
+        if ((dinfo.flags_uv & mode_mask) == 0 && ctx_.visited(dinfo.u)) {
+            const double c = ctx_.getDist(dinfo.u) + tf * w;
+            if (c < best_c) {
+                best_c = c;
+                exit_n = dinfo.u;
+                entry_edge = target.edge_id;
+            }
+        }
+        if ((dinfo.flags_vu & mode_mask) == 0 && ctx_.visited(dinfo.v)) {
+            const double c = ctx_.getDist(dinfo.v) + (1.0 - tf) * w;
+            if (c < best_c) {
+                best_c = c;
+                exit_n = dinfo.v;
+                entry_edge = target.edge_id;
+            }
+        }
+    }
+
+    if (exit_n != INVALID_NODE) {
+        std::vector<NodeId> rev_n;
+        std::vector<EdgeId> rev_e;
+        NodeId cur = exit_n;
+        std::size_t guard = 0;
+        const std::size_t max_steps = N + 4;
+        while (cur != INVALID_NODE && guard++ < max_steps) {
+            rev_n.push_back(cur);
+            const EdgeId pe = ctx_.parent_edge[cur];
+            const NodeId pn = ctx_.parent[cur];
+            if (pn == INVALID_NODE) break;
+            if (pe != INVALID_EDGE) rev_e.push_back(pe);
+            cur = pn;
+        }
+        std::reverse(rev_n.begin(), rev_n.end());
+        std::reverse(rev_e.begin(), rev_e.end());
+        if (!rev_e.empty()) {
+            alt_leg.found = true;
+            alt_leg.nodes = std::move(rev_n);
+            alt_leg.edges = std::move(rev_e);
+            alt_leg.start_node = alt_leg.nodes.front();
+            alt_leg.exit_node = exit_n;
+            alt_leg.target_entry_edge = entry_edge;
+            alt_leg.nodes_expanded = ctx_.last_expanded;
+
+            RouteResult cand;
+            cand.external_nodes.push_back(origin.node_ext > 0 ? origin.node_ext : origin.stop_id);
+            std::vector<TraversedSeg> alt_segs;
+            std::vector<EdgeId> alt_edges;
+            appendLegToRouteResult(grafo_, origin, target, alt_leg, cand, &alt_segs, &alt_edges);
+            cand.delivery_order.push_back(target.stop_id);
+
+            double shared_m = 0.0;
+            for (EdgeId eid : alt_edges) {
+                if (eid < pen.size() && pen[eid]) {
+                    shared_m += grafo_.edgeInfo(eid).distance_m;
+                }
+            }
+            const double prim_dist = std::max(1.0, out.primary.stats.total_distance_m);
+            const double prim_cost = optimize_time ? out.primary.stats.total_time_s : out.primary.stats.total_distance_m;
+            const double alt_cost = optimize_time ? cand.stats.total_time_s : cand.stats.total_distance_m;
+            if (cand.poly_lat.size() >= 2 &&
+                shared_m < 0.80 * prim_dist &&
+                alt_cost <= 1.38 * std::max(1.0, prim_cost)) {
+                const auto t1 = std::chrono::steady_clock::now();
+                cand.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
+                cand.stats.nodes_expanded = ctx_.last_expanded;
+                cand.stats.solver_code = SOLVER_DIJKSTRA_CSR;
+                out.has_alternative = true;
+                out.alternative = std::move(cand);
+                last_alt_maneuvers_ = buildManeuversFromSegments(alt_segs);
+            }
+        }
+    }
+
+    last_primary_edges_ = saved_edges;
+    last_primary_maneuvers_ = saved_maneuvers;
+    return out;
+}
+
+void RoutingEngine::calcularEtasModos(const ProjectedStop& origin,
+                                      const std::vector<ProjectedStop>& deliveries,
+                                      double out_etas_s[4],
+                                      double out_dists_m[4]) {
+    for (int i = 0; i < 4; ++i) {
+        out_etas_s[i] = 0.0;
+        out_dists_m[i] = 0.0;
+    }
+    if (deliveries.empty()) return;
+
+    const auto saved_edges = last_primary_edges_;
+    const auto saved_maneuvers = last_primary_maneuvers_;
+
+    auto eta_con_tope = [&](const std::vector<EdgeId>& edges, double total_dist_m, double total_time_auto_s,
+                            double cap_kmh, bool is_walk) -> double {
+        if (total_dist_m <= 0.0) return 0.0;
+        if (is_walk) return total_dist_m / (4.5 / 3.6);
+        if (edges.empty()) {
+            return total_dist_m / (cap_kmh / 3.6);
+        }
+        double sum_edge_m = 0.0;
+        double sum_edge_t = 0.0;
+        const double cap_ms = cap_kmh / 3.6;
+        for (EdgeId eid : edges) {
+            const EdgeInfo info = grafo_.edgeInfo(eid);
+            const unsigned clase = (info.flags_uv >> EDGE_CLASE_SHIFT) & 0xF;
+            const double v_ms = std::min(cap_ms, velocidad_clase_ms(clase));
+            sum_edge_m += info.distance_m;
+            sum_edge_t += info.distance_m / std::max(1.0, v_ms);
+        }
+        if (sum_edge_m > 1e-3 && sum_edge_t > 0.0) {
+            return sum_edge_t * (total_dist_m / sum_edge_m);
+        }
+        return total_time_auto_s;
+    };
+
+    // Auto (0) y Moto (1): ambos respetan oneway y evitan peatonales (mask = 3)
+    const RouteResult r_veh = calcularRutaProyectada(origin, deliveries, 3, true);
+    if (r_veh.unreachable.size() < deliveries.size() && r_veh.stats.total_distance_m > 0.0) {
+        out_dists_m[0] = r_veh.stats.total_distance_m;
+        out_etas_s[0] = eta_con_tope(last_primary_edges_, r_veh.stats.total_distance_m, r_veh.stats.total_time_s, 75.0, false);
+        out_dists_m[1] = r_veh.stats.total_distance_m;
+        out_etas_s[1] = eta_con_tope(last_primary_edges_, r_veh.stats.total_distance_m, r_veh.stats.total_time_s, 65.0, false);
+    }
+
+    // Bicicleta (2): mask = 2
+    const RouteResult r_bici = calcularRutaProyectada(origin, deliveries, 2, false);
+    if (r_bici.unreachable.size() < deliveries.size() && r_bici.stats.total_distance_m > 0.0) {
+        out_dists_m[2] = r_bici.stats.total_distance_m;
+        out_etas_s[2] = eta_con_tope(last_primary_edges_, r_bici.stats.total_distance_m, r_bici.stats.total_time_s, 18.0, false);
+    }
+
+    // Caminando (3): mask = 0 (permite oneway en ambos sentidos y peatonales)
+    const RouteResult r_pie = calcularRutaProyectada(origin, deliveries, 0, false);
+    if (r_pie.unreachable.size() < deliveries.size() && r_pie.stats.total_distance_m > 0.0) {
+        out_dists_m[3] = r_pie.stats.total_distance_m;
+        out_etas_s[3] = eta_con_tope(last_primary_edges_, r_pie.stats.total_distance_m, r_pie.stats.total_time_s, 4.5, true);
+    }
+
+    last_primary_edges_ = saved_edges;
+    last_primary_maneuvers_ = saved_maneuvers;
 }
 
 CchStats RoutingEngine::prepararCch(std::uint8_t mode_mask, bool optimize_time) {
