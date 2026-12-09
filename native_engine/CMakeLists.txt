@@ -19,6 +19,10 @@ add_library(routing_core STATIC
     core/src/astar_bidirectional.cpp
     core/src/tsp_solver.cpp
     core/src/knapsack_solver.cpp
+    core/src/mst_solver.cpp
+    core/src/bellman_ford_energy.cpp
+    core/src/municipal_analytics.cpp
+    core/src/cch_accelerator.cpp
     core/src/routing_engine.cpp
 )
 set_target_properties(routing_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -92,6 +96,23 @@ elseif(ENRUTADOR_BUILD_CLI)
             target_compile_options(unit_tests PRIVATE $<$<NOT:$<CONFIG:Debug>>:/O2> /EHsc /W3 /utf-8)
         else()
             target_compile_options(unit_tests PRIVATE -O3 -Wall)
+        endif()
+    endif()
+
+    if(ENRUTADOR_BUILD_SERVER)
+        add_executable(enrutador_server
+            server/http_server.cpp
+        )
+        target_include_directories(enrutador_server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_link_libraries(enrutador_server PRIVATE routing_core)
+        if(WIN32)
+            target_link_libraries(enrutador_server PRIVATE ws2_32)
+        endif()
+        target_compile_features(enrutador_server PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(enrutador_server PRIVATE $<$<NOT:$<CONFIG:Debug>>:/O2> /EHsc /W3 /utf-8)
+        else()
+            target_compile_options(enrutador_server PRIVATE -O3 -Wall)
         endif()
     endif()
 endif()

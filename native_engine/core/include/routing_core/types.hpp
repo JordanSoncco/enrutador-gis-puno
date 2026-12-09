@@ -76,11 +76,16 @@ inline constexpr std::uint8_t SOLVER_ASTAR_BIDIR = 2;
 inline constexpr std::uint8_t SOLVER_ASTAR_HELD_KARP = 3;
 inline constexpr std::uint8_t SOLVER_ASTAR_SA_2OPT = 4;
 inline constexpr std::uint8_t SOLVER_DIJKSTRA_VORAZ = 5;
+inline constexpr std::uint8_t SOLVER_CCH = 6;
+inline constexpr std::uint8_t SOLVER_CCH_HELD_KARP = 7;
+inline constexpr std::uint8_t SOLVER_CCH_SA_2OPT = 8;
+inline constexpr std::uint8_t SOLVER_BELLMAN_FORD_ENERGY = 9;
 
 // Modos configurables via FFI (motor_fijar_algoritmo_ruteo)
 inline constexpr std::uint8_t ROUTING_MODE_AUTO_FASE3 = 0;
 inline constexpr std::uint8_t ROUTING_MODE_DIJKSTRA_VORAZ = 1;
 inline constexpr std::uint8_t ROUTING_MODE_ASTAR_VORAZ = 2;
+inline constexpr std::uint8_t ROUTING_MODE_CCH_FASE4 = 3;
 
 struct RouteTelemetry {
     double total_distance_m = 0.0;

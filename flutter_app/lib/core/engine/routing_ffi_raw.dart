@@ -180,6 +180,120 @@ final class MotorKnapsackStats extends ffi.Struct {
   external int algorithmCode;
 }
 
+final class MotorCchStats extends ffi.Struct {
+  @ffi.Int32()
+  external int ready;
+  @ffi.Uint32()
+  external int numNodes;
+  @ffi.Uint32()
+  external int cchEdges;
+  @ffi.Uint32()
+  external int elimTreeHeight;
+  @ffi.Double()
+  external double topologyBuildMs;
+  @ffi.Double()
+  external double customizationMs;
+  @ffi.Uint64()
+  external int customizedDeltaVersion;
+}
+
+final class MotorMstStats extends ffi.Struct {
+  @ffi.Int32()
+  external int ok;
+  @ffi.Uint32()
+  external int algorithmCode;
+  @ffi.Uint32()
+  external int nodesCovered;
+  @ffi.Uint32()
+  external int edgesSelected;
+  @ffi.Uint32()
+  external int candidateEdges;
+  @ffi.Uint32()
+  external int components;
+  @ffi.Double()
+  external double totalLengthM;
+  @ffi.Double()
+  external double originalLengthM;
+  @ffi.Double()
+  external double estimatedCostSoles;
+  @ffi.Double()
+  external double computeTimeUs;
+  @ffi.Int32()
+  external int geojsonLen;
+}
+
+final class MotorEnergyRouteStats extends ffi.Struct {
+  @ffi.Int32()
+  external int found;
+  @ffi.Int32()
+  external int negativeCycleDetected;
+  @ffi.Double()
+  external double totalEnergyWh;
+  @ffi.Double()
+  external double regenRecoveredWh;
+  @ffi.Double()
+  external double totalDistanceM;
+  @ffi.Double()
+  external double elevationGainM;
+  @ffi.Double()
+  external double elevationLossM;
+  @ffi.Uint32()
+  external int negativeEdgesTraversed;
+  @ffi.Uint32()
+  external int relaxations;
+  @ffi.Uint32()
+  external int iterations;
+  @ffi.Uint32()
+  external int subgraphNodes;
+  @ffi.Double()
+  external double computeTimeUs;
+  @ffi.Int32()
+  external int numCamino;
+  @ffi.Int32()
+  external int numPoly;
+}
+
+final class MotorPavingSelection extends ffi.Struct {
+  @ffi.Int32()
+  external int projectId;
+  @ffi.Double()
+  external double lengthM;
+  @ffi.Double()
+  external double costSoles;
+  @ffi.Double()
+  external double impactScore;
+  @ffi.Double()
+  external double fraction;
+  @ffi.Uint32()
+  external int edgeCount;
+
+  @ffi.Array(96)
+  external ffi.Array<ffi.Uint8> jironName;
+}
+
+final class MotorPavingStats extends ffi.Struct {
+  @ffi.Int32()
+  external int ok;
+  @ffi.Double()
+  external double budgetSoles;
+  @ffi.Double()
+  external double usedBudgetSoles;
+  @ffi.Double()
+  external double totalImpact;
+  @ffi.Double()
+  external double fractionalUpperBound;
+  @ffi.Double()
+  external double totalLengthM;
+  @ffi.Uint32()
+  external int totalCandidates;
+  @ffi.Int32()
+  external int numSelected;
+  @ffi.Double()
+  external double computeTimeUs;
+  @ffi.Int32()
+  external int geojsonLen;
+}
+
 String decodeFixedCString(ffi.Array<ffi.Uint8> arr, int maxLen) {
   final bytes = <int>[];
   for (int i = 0; i < maxLen; i++) {
@@ -460,6 +574,115 @@ typedef MotorOptimizarCargaMochilaDart = int Function(
   ffi.Pointer<MotorKnapsackStats>,
 );
 
+typedef _MotorPrepararCchC = ffi.Bool Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Int32,
+  ffi.Bool,
+  ffi.Pointer<MotorCchStats>,
+);
+typedef MotorPrepararCchDart = bool Function(
+  ffi.Pointer<ffi.Void>,
+  int,
+  bool,
+  ffi.Pointer<MotorCchStats>,
+);
+
+typedef _MotorObtenerEstadisticasCchC = ffi.Bool Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorCchStats>,
+);
+typedef MotorObtenerEstadisticasCchDart = bool Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorCchStats>,
+);
+
+typedef _MotorCalcularMstSectorC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Double,
+  ffi.Double,
+  ffi.Double,
+  ffi.Double,
+  ffi.Int32,
+  ffi.Bool,
+  ffi.Double,
+  ffi.Pointer<Utf8>,
+  ffi.Int32,
+  ffi.Pointer<MotorMstStats>,
+);
+typedef MotorCalcularMstSectorDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  double,
+  double,
+  double,
+  double,
+  int,
+  bool,
+  double,
+  ffi.Pointer<Utf8>,
+  int,
+  ffi.Pointer<MotorMstStats>,
+);
+
+typedef _MotorCalcularRutaEnergeticaC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorStopPoint>,
+  ffi.Pointer<MotorStopPoint>,
+  ffi.Int32,
+  ffi.Double,
+  ffi.Double,
+  ffi.Bool,
+  ffi.Pointer<ffi.Int32>,
+  ffi.Int32,
+  ffi.Pointer<ffi.Double>,
+  ffi.Pointer<ffi.Double>,
+  ffi.Int32,
+  ffi.Pointer<MotorEnergyRouteStats>,
+);
+typedef MotorCalcularRutaEnergeticaDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<MotorStopPoint>,
+  ffi.Pointer<MotorStopPoint>,
+  int,
+  double,
+  double,
+  bool,
+  ffi.Pointer<ffi.Int32>,
+  int,
+  ffi.Pointer<ffi.Double>,
+  ffi.Pointer<ffi.Double>,
+  int,
+  ffi.Pointer<MotorEnergyRouteStats>,
+);
+
+typedef _MotorOptimizarAsfaltadoSectorC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Double,
+  ffi.Double,
+  ffi.Double,
+  ffi.Double,
+  ffi.Double,
+  ffi.Int32,
+  ffi.Pointer<MotorPavingSelection>,
+  ffi.Int32,
+  ffi.Pointer<Utf8>,
+  ffi.Int32,
+  ffi.Pointer<MotorPavingStats>,
+);
+typedef MotorOptimizarAsfaltadoSectorDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  double,
+  double,
+  double,
+  double,
+  double,
+  int,
+  ffi.Pointer<MotorPavingSelection>,
+  int,
+  ffi.Pointer<Utf8>,
+  int,
+  ffi.Pointer<MotorPavingStats>,
+);
+
 /// Bindings puros C ABI v1+v2 sin estado Mock silencioso.
 class RoutingFfiRaw {
   final ffi.DynamicLibrary dylib;
@@ -497,6 +720,13 @@ class RoutingFfiRaw {
   // v2 Fase 3
   late final MotorFijarAlgoritmoRuteoDart motorFijarAlgoritmoRuteo;
   late final MotorOptimizarCargaMochilaDart motorOptimizarCargaMochila;
+
+  // v2 Fase 4
+  late final MotorPrepararCchDart motorPrepararCch;
+  late final MotorObtenerEstadisticasCchDart motorObtenerEstadisticasCch;
+  late final MotorCalcularMstSectorDart motorCalcularMstSector;
+  late final MotorCalcularRutaEnergeticaDart motorCalcularRutaEnergetica;
+  late final MotorOptimizarAsfaltadoSectorDart motorOptimizarAsfaltadoSector;
 
   RoutingFfiRaw._(this.dylib) {
     motorCrear = dylib.lookupFunction<_MotorCrearC, MotorCrearDart>('motor_crear');
@@ -567,6 +797,20 @@ class RoutingFfiRaw {
     motorOptimizarCargaMochila = dylib
         .lookupFunction<_MotorOptimizarCargaMochilaC, MotorOptimizarCargaMochilaDart>(
             'motor_optimizar_carga_mochila');
+    motorPrepararCch = dylib
+        .lookupFunction<_MotorPrepararCchC, MotorPrepararCchDart>('motor_preparar_cch');
+    motorObtenerEstadisticasCch = dylib
+        .lookupFunction<_MotorObtenerEstadisticasCchC, MotorObtenerEstadisticasCchDart>(
+            'motor_obtener_estadisticas_cch');
+    motorCalcularMstSector = dylib
+        .lookupFunction<_MotorCalcularMstSectorC, MotorCalcularMstSectorDart>(
+            'motor_calcular_mst_sector');
+    motorCalcularRutaEnergetica = dylib
+        .lookupFunction<_MotorCalcularRutaEnergeticaC, MotorCalcularRutaEnergeticaDart>(
+            'motor_calcular_ruta_energetica');
+    motorOptimizarAsfaltadoSector = dylib
+        .lookupFunction<_MotorOptimizarAsfaltadoSectorC, MotorOptimizarAsfaltadoSectorDart>(
+            'motor_optimizar_asfaltado_sector');
   }
 
   static String? resolverRutaArchivo(String rutaRelativa) {

@@ -14,6 +14,7 @@ import '../../core/servicio_ubicacion.dart';
 import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
 import '../../features/municipal/municipal_controller.dart';
+import '../../features/municipal/municipal_engineering_sheet.dart';
 import '../../features/routing/driver_controller.dart';
 import '../../map/map_style_builder.dart';
 import '../../map/mapa_viewport_adapter.dart';
@@ -813,6 +814,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         onSeleccionarArchivoCatastro: _seleccionarArchivoCatastro,
         onImportarCatastroGeoJson: _importarCatastroGeoJsonEjemplo,
         onCentrarCapaCatastro: _centrarCapaCatastro,
+        onAbrirIngenieriaMunicipal: _abrirIngenieriaMunicipal,
       ),
     );
   }
@@ -823,6 +825,18 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => CargoOptimizerSheet(grafo: _grafo),
+    );
+  }
+
+  void _abrirIngenieriaMunicipal() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => MunicipalEngineeringSheet(
+        grafo: _grafo,
+        boundsVisibles: _boundsVisiblesCache,
+      ),
     );
   }
 
@@ -1023,6 +1037,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       mascaraCatastroPolygon: _grafo.mascaraCatastroPolygon,
       mallaDebugGeoJson: _grafo.mallaDebugGeoJson,
       nodosDebugGeoJson: _grafo.nodosDebugGeoJson,
+      mstGeoJson: _grafo.mstGeoJson,
+      asfaltadoGeoJson: _grafo.asfaltadoGeoJson,
+      energiaGeoJson: _grafo.energiaGeoJson,
       mostrarMalla: _mostrarMallaVial,
       mostrarNodos: _mostrarNodosGrafo,
     );
@@ -1375,6 +1392,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                           },
                                           onEliminarCalleManual: _grafo.eliminarCalleManual,
                                           onDeshacer: _grafo.deshacerUltimoDibujo,
+                                          onAbrirIngenieriaMunicipal: _abrirIngenieriaMunicipal,
+                                          tieneOverlaysIngenieria: _grafo.tieneOverlaysIngenieria,
+                                          onLimpiarOverlaysIngenieria: _grafo.limpiarOverlaysIngenieria,
                                         ),
                                     ],
                                   ),

@@ -9,8 +9,13 @@ export 'routing_isolate.dart'
         CadastreAnalyzeOutput,
         CargoItemInput,
         CargoSelectionOutput,
+        CchStatsOutput,
+        EnergyRouteOutput,
         GraphStatsOutput,
         KnapsackOutput,
+        MstSectorOutput,
+        PavingBudgetOutput,
+        PavingSelectionOutput,
         ProjectedRouteOutput,
         SearchBatchResult,
         SearchHit,
@@ -316,6 +321,160 @@ class RoutingEngineClient {
         'maxLon': maxLon,
         'maxItems': maxItems,
       });
+
+  Future<CchStatsOutput> prepararCch({int modeMask = 0, bool optimizeTime = false}) async {
+    final m = (await _isolate.call<Map>('prepararCch', {
+      'mask': modeMask,
+      'optimizeTime': optimizeTime,
+    }))
+        .cast<String, Object?>();
+    return _unpackCchStats(m);
+  }
+
+  Future<CchStatsOutput> obtenerEstadisticasCch() async {
+    final m = (await _isolate.call<Map>('cchStats', const {})).cast<String, Object?>();
+    return _unpackCchStats(m);
+  }
+
+  Future<MstSectorOutput> calcularMstSector({
+    required double minLat,
+    required double minLon,
+    required double maxLat,
+    required double maxLon,
+    int maxEdges = 6000,
+    bool usePrim = false,
+    double costPerM = 180.0,
+  }) async {
+    final m = (await _isolate.call<Map>('mstSector', {
+      'minLat': minLat,
+      'minLon': minLon,
+      'maxLat': maxLat,
+      'maxLon': maxLon,
+      'maxEdges': maxEdges,
+      'usePrim': usePrim,
+      'costPerM': costPerM,
+    }))
+        .cast<String, Object?>();
+    return MstSectorOutput(
+      ok: m['ok'] as bool,
+      algorithmCode: m['alg'] as int,
+      nodesCovered: m['nodes'] as int,
+      edgesSelected: m['edges'] as int,
+      candidateEdges: m['cands'] as int,
+      components: m['comp'] as int,
+      totalLengthM: m['len'] as double,
+      originalLengthM: m['orig'] as double,
+      estimatedCostSoles: m['cost'] as double,
+      computeTimeUs: m['us'] as double,
+      geoJson: m['geo'] as String,
+    );
+  }
+
+  Future<EnergyRouteOutput> calcularRutaEnergetica({
+    required StopProjectionInput origin,
+    required StopProjectionInput target,
+    int modeMask = 0,
+    double massKg = 1600.0,
+    double regenEfficiency = 0.65,
+    bool useSpfa = true,
+  }) async {
+    final m = (await _isolate.call<Map>('rutaEnergetica', {
+      'origin': {
+        'stopId': origin.stopId,
+        'nodeExt': origin.nodeExt,
+        'edgeId': origin.edgeId,
+        'fractionT': origin.fractionT,
+        'lat': origin.lat,
+        'lon': origin.lon,
+      },
+      'target': {
+        'stopId': target.stopId,
+        'nodeExt': target.nodeExt,
+        'edgeId': target.edgeId,
+        'fractionT': target.fractionT,
+        'lat': target.lat,
+        'lon': target.lon,
+      },
+      'mask': modeMask,
+      'massKg': massKg,
+      'regen': regenEfficiency,
+      'useSpfa': useSpfa,
+    }))
+        .cast<String, Object?>();
+    final flatPoly = (m['poly'] as List).cast<double>();
+    final poly = <LatLng>[];
+    for (int i = 0; i + 1 < flatPoly.length; i += 2) {
+      poly.add(LatLng(flatPoly[i], flatPoly[i + 1]));
+    }
+    return EnergyRouteOutput(
+      found: m['found'] as bool,
+      negativeCycleDetected: m['negCycle'] as bool,
+      totalEnergyWh: m['wh'] as double,
+      regenRecoveredWh: m['regenWh'] as double,
+      totalDistanceM: m['dist'] as double,
+      elevationGainM: m['gain'] as double,
+      elevationLossM: m['loss'] as double,
+      negativeEdgesTraversed: m['negEdges'] as int,
+      relaxations: m['relax'] as int,
+      iterations: m['iter'] as int,
+      subgraphNodes: m['subN'] as int,
+      computeTimeUs: m['us'] as double,
+      camino: (m['camino'] as List).cast<int>(),
+      polilinea: poly,
+    );
+  }
+
+  Future<PavingBudgetOutput> optimizarAsfaltadoSector({
+    required double minLat,
+    required double minLon,
+    required double maxLat,
+    required double maxLon,
+    required double budgetSoles,
+    int maxProjects = 60,
+  }) async {
+    final m = (await _isolate.call<Map>('asfaltadoSector', {
+      'minLat': minLat,
+      'minLon': minLon,
+      'maxLat': maxLat,
+      'maxLon': maxLon,
+      'budget': budgetSoles,
+      'maxProj': maxProjects,
+    }))
+        .cast<String, Object?>();
+    final rawSel = (m['sel'] as List).cast<List>();
+    return PavingBudgetOutput(
+      ok: m['ok'] as bool,
+      budgetSoles: m['budget'] as double,
+      usedBudgetSoles: m['used'] as double,
+      totalImpact: m['impact'] as double,
+      fractionalUpperBound: m['lp'] as double,
+      totalLengthM: m['len'] as double,
+      totalCandidates: m['cands'] as int,
+      computeTimeUs: m['us'] as double,
+      geoJson: m['geo'] as String,
+      selected: rawSel
+          .map((r) => PavingSelectionOutput(
+                projectId: r[0] as int,
+                jironName: r[1] as String,
+                lengthM: r[2] as double,
+                costSoles: r[3] as double,
+                impactScore: r[4] as double,
+                fraction: r[5] as double,
+                edgeCount: r[6] as int,
+              ))
+          .toList(),
+    );
+  }
+
+  CchStatsOutput _unpackCchStats(Map<String, Object?> m) => CchStatsOutput(
+        ready: m['ready'] as bool,
+        numNodes: m['nodes'] as int,
+        cchEdges: m['edges'] as int,
+        elimTreeHeight: m['height'] as int,
+        topologyBuildMs: m['topoMs'] as double,
+        customizationMs: m['customMs'] as double,
+        customizedDeltaVersion: m['ver'] as int,
+      );
 
   CadastreAnalyzeOutput _unpackReport(Map<String, Object?> m) => CadastreAnalyzeOutput(
         ok: m['ok'] as bool,

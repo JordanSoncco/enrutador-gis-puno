@@ -15,6 +15,14 @@
 
 namespace routing_core {
 
+class CchAccelerator;
+struct CchStats;
+struct MstOptions;
+struct MstResult;
+struct EnergyModelParams;
+struct EnergyRouteResult;
+struct PavingBudgetResult;
+
 struct SearchContext {
     std::vector<float> dist;
     std::vector<NodeId> parent;
@@ -153,6 +161,7 @@ private:
 class RoutingEngine {
 public:
     RoutingEngine();
+    ~RoutingEngine();
 
     GrafoVialCSR& grafo() { return grafo_; }
     const GrafoVialCSR& grafo() const { return grafo_; }
@@ -176,6 +185,21 @@ public:
                                        const std::vector<ProjectedStop>& deliveries,
                                        std::uint8_t mode_mask,
                                        bool optimize_time);
+
+    // Fase 4: CCH + MST + Bellman-Ford Energetico + Presupuesto Asfaltado
+    CchStats prepararCch(std::uint8_t mode_mask, bool optimize_time);
+    CchStats estadisticasCch() const;
+    MstResult calcularMstSector(const MstOptions& opts) const;
+    EnergyRouteResult calcularRutaEnergeticaBellmanFord(const ProjectedStop& origin,
+                                                        const ProjectedStop& target,
+                                                        std::uint8_t mode_mask,
+                                                        const EnergyModelParams& params) const;
+    PavingBudgetResult optimizarPresupuestoAsfaltado(double min_lat,
+                                                     double min_lon,
+                                                     double max_lat,
+                                                     double max_lon,
+                                                     double budget_soles,
+                                                     std::uint32_t max_projects = 60) const;
 
     // Busqueda alfanumerica y catastral (Bloom O(1) + B+Tree)
     void ensureSearchIndexUpToDate();
@@ -208,6 +232,7 @@ private:
     SearchContext ctx_;
     DijkstraCSRAccelerator dijkstra_accel_;
     std::unique_ptr<IAceleradorRuteo> accel_;
+    std::unique_ptr<CchAccelerator> cch_accel_;
     std::uint8_t mode_mask_ = 0;
     std::uint8_t routing_mode_ = ROUTING_MODE_AUTO_FASE3;
     std::unordered_map<std::string, std::uint32_t> layer_ids_;

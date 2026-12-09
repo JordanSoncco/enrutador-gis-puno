@@ -1,8 +1,12 @@
 #include "enrutador.hpp"
 #include "geojson_parser.hpp"
 #include "routing_core/astar_bidirectional.hpp"
+#include "routing_core/bellman_ford_energy.hpp"
 #include "routing_core/cadastre_pipeline.hpp"
+#include "routing_core/cch_accelerator.hpp"
 #include "routing_core/knapsack_solver.hpp"
+#include "routing_core/mst_solver.hpp"
+#include "routing_core/municipal_analytics.hpp"
 #include "routing_core/tsp_solver.hpp"
 
 #include <algorithm>
@@ -414,6 +418,168 @@ int main() {
               "Mochila 0/1 DP iguala optimo exhaustivo (N=12) sin exceder capacidad");
         CHECK(rfr.is_fractional && rfr.total_weight_kg <= cap + 1e-6 && rfr.total_value >= r01.total_value - 1e-6,
               "Mochila Fraccional logra valor >= Mochila 0/1 respetando capacidad");
+    }
+
+    // 8. Fase 4: MST Kruskal vs Prim, Bellman-Ford Energetico, Presupuesto Asfaltado y CCH + bloqueo dinamico
+    {
+        // 8A. MST Kruskal vs Prim en grafo sintetico con 2 componentes
+        EnrutadorUrbano g_mst;
+        g_mst.agregarEsquina(1, "C1_A");
+        g_mst.agregarEsquina(2, "C1_B");
+        g_mst.agregarEsquina(3, "C1_C");
+        g_mst.agregarEsquina(4, "C2_A");
+        g_mst.agregarEsquina(5, "C2_B");
+        g_mst.agregarCalle(1, 2, 100.0, "J1");
+        g_mst.agregarCalle(2, 3, 150.0, "J2");
+        g_mst.agregarCalle(1, 3, 300.0, "J3");
+        g_mst.agregarCalle(4, 5, 220.0, "J4");
+
+        routing_core::MstOptions opt_k;
+        opt_k.use_prim = false;
+        routing_core::MstOptions opt_p;
+        opt_p.use_prim = true;
+        const auto rk = routing_core::MstSolver::solve(g_mst.core().grafo(), opt_k);
+        const auto rp = routing_core::MstSolver::solve(g_mst.core().grafo(), opt_p);
+        CHECK(rk.ok && rp.ok && rk.components == 2 && rp.components == 2 &&
+                  rk.edges_selected == rk.nodes_covered - rk.components &&
+                  std::abs(rk.total_length_m - 470.0) < 1e-3 &&
+                  std::abs(rk.total_length_m - rp.total_length_m) < 1e-3,
+              "MST Kruskal y Prim coinciden en grafo con 2 componentes");
+
+        // 8B. Bellman-Ford Energetico: ruta con peso negativo vs ciclo negativo
+        EnrutadorUrbano g_eng;
+        auto& gg = g_eng.core().grafo();
+        const auto n0 = gg.agregarNodo(1, true, -15.830, -70.030, 4050, "Cumbre", 0);
+        const auto n1 = gg.agregarNodo(2, true, -15.835, -70.025, 3850, "Pendiente", 0);
+        const auto n2 = gg.agregarNodo(3, true, -15.840, -70.020, 3820, "Valle", 0);
+        const auto s_alto = gg.pool().intern("Av. Cumbre");
+        const auto s_baj = gg.pool().intern("Bajada Regen");
+        const auto s_dir = gg.pool().intern("Plano Largo");
+        // Camino directo 0 -> 2: 2000 m plano/subida leve (+20m -> +200 dm), peso positivo
+        gg.agregarArista(n0, n2, 2000.0f, 120.0f, s_dir, 0, 0, 0);
+        // Camino largo 0 -> 1 -> 2 con fuerte descenso (-200m en 1000m -> -2000 dm) -> peso negativo
+        gg.agregarArista(n0, n1, 1000.0f, 60.0f, s_alto, 0, 0, 0);
+        gg.agregarArista(n1, n2, 1100.0f, 65.0f, s_baj, 0, 0, 0);
+
+        routing_core::EnergyModelParams ep;
+        const auto er_syn = g_eng.core().calcularRutaEnergeticaBellmanFord(
+            routing_core::ProjectedStop{1, 1}, routing_core::ProjectedStop{3, 3}, 3, ep);
+        CHECK(er_syn.found && !er_syn.negative_cycle_detected &&
+                  er_syn.negative_edges_traversed >= 1 && er_syn.regen_recovered_wh > 0.0 &&
+                  er_syn.total_energy_wh < 0.0,
+              "Bellman-Ford elige ruta regenerativa con aristas de energia negativa");
+
+        const std::vector<std::tuple<routing_core::NodeId, routing_core::NodeId, double>> cyc_edges = {
+            {0, 1, 5.0}, {1, 2, -8.0}, {2, 1, -2.0}, {2, 3, 4.0}};
+        const auto er_cyc = routing_core::BellmanFordEnergySolver::solveClassicOnWeightedEdges(4, cyc_edges, 0, 3);
+        CHECK(er_cyc.negative_cycle_detected && !er_cyc.found,
+              "Bellman-Ford clasico detecta ciclos negativos con exactitud");
+
+        // 8C..8E sobre Puno real (puno_region_v2.prv2)
+        const std::string f_reg2 = localizar("flutter_app/assets/data/puno_region_v2.prv2");
+        EnrutadorUrbano p_reg;
+        if (p_reg.cargarDesdeBinario(f_reg2)) {
+            // MST en sector urbano Puno
+            routing_core::MstOptions mk{-15.86, -70.05, -15.82, -70.00, 3000, false, 180.0};
+            routing_core::MstOptions mp{-15.86, -70.05, -15.82, -70.00, 3000, true, 180.0};
+            const auto pk = p_reg.core().calcularMstSector(mk);
+            const auto pp = p_reg.core().calcularMstSector(mp);
+            const std::string mst_geo = routing_core::MstSolver::exportGeoJson(p_reg.core().grafo(), pk);
+            CHECK(pk.ok && pp.ok && pk.edges_selected == pk.nodes_covered - pk.components &&
+                      pk.total_length_m <= pk.original_length_m &&
+                      std::abs(pk.total_length_m - pp.total_length_m) < 1e-2 && !mst_geo.empty(),
+                  "MST Kruskal vs Prim coinciden en sector real de Puno y exportan GeoJSON");
+
+            // Bellman-Ford Energetico en descenso Alto Puno -> Centro/Lago
+            const auto sn_top = p_reg.core().mapMatch(-15.8140, -70.0420, -1.0, 500.0, 0);
+            const auto sn_low = p_reg.core().mapMatch(-15.8400, -70.0190, -1.0, 500.0, 0);
+            if (sn_top.found && sn_low.found) {
+                routing_core::ProjectedStop st_o{1, 0, sn_top.edge_id, sn_top.fraction_t, sn_top.proj_lat, sn_top.proj_lon};
+                routing_core::ProjectedStop st_d{2, 0, sn_low.edge_id, sn_low.fraction_t, sn_low.proj_lat, sn_low.proj_lon};
+                const auto er_puno = p_reg.core().calcularRutaEnergeticaBellmanFord(st_o, st_d, 0, ep);
+                CHECK(er_puno.found && !er_puno.negative_cycle_detected &&
+                          er_puno.regen_recovered_wh > 0.0 && er_puno.negative_edges_traversed > 0 &&
+                          !er_puno.poly_lat.empty(),
+                      "Bellman-Ford Energetico recupera energia (Wh) en descenso real de Puno");
+            }
+
+            // Knapsack Asfaltado Municipal en Puno
+            const auto pav = p_reg.core().optimizarPresupuestoAsfaltado(-15.86, -70.05, -15.82, -70.00, 1500000.0, 50);
+            const std::string pav_geo = routing_core::MunicipalAnalytics::exportPavingGeoJson(p_reg.core().grafo(), pav);
+            CHECK(pav.ok && !pav.selected.empty() && pav.used_budget_soles <= pav.budget_soles + 1e-3 &&
+                      pav.total_impact <= pav.fractional_upper_bound + 1e-3 && !pav_geo.empty(),
+                  "Presupuesto municipal de asfaltado (Knapsack) optimiza sector Puno bajo presupuesto");
+
+            // CCH exactitud 20 pares (distancia + tiempo, incluidas paradas proyectadas) vs Dijkstra CSR
+            routing_core::CchAccelerator cch;
+            routing_core::DijkstraCSRAccelerator dijk;
+            cch.ensureTopology(p_reg.core().grafo());
+            const auto cch_st0 = cch.stats();
+
+            double max_err_d = 0.0, max_err_t = 0.0;
+            int matched_cch = 0;
+            for (int k = 0; k < 20; ++k) {
+                routing_core::ProjectedStop a{100 + k, 1200 + k * 900};
+                routing_core::ProjectedStop b{200 + k, 20000 + k * 1100};
+                if (k >= 12) {
+                    const double la1 = -15.845 + (k - 12) * 0.002;
+                    const double lo1 = -70.032 + (k - 12) * 0.002;
+                    const auto s1 = p_reg.core().mapMatch(la1, lo1, -1.0, 250.0, 3);
+                    const auto s2 = p_reg.core().mapMatch(la1 + 0.010, lo1 + 0.012, -1.0, 250.0, 3);
+                    if (s1.found && s2.found) {
+                        a = routing_core::ProjectedStop{100 + k, 0, s1.edge_id, s1.fraction_t, s1.proj_lat, s1.proj_lon};
+                        b = routing_core::ProjectedStop{200 + k, 0, s2.edge_id, s2.fraction_t, s2.proj_lat, s2.proj_lon};
+                    }
+                }
+                routing_core::PointToPointPath pd, pc;
+                const bool fd = dijk.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, false, pd);
+                const bool fc = cch.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, false, pc);
+                if (fd == fc) {
+                    ++matched_cch;
+                    if (fd) max_err_d = std::max(max_err_d, std::abs(pd.total_distance_m - pc.total_distance_m));
+                }
+                routing_core::PointToPointPath pdt, pct;
+                if (dijk.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, true, pdt) &&
+                    cch.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, true, pct)) {
+                    max_err_t = std::max(max_err_t, std::abs(pdt.total_time_s - pct.total_time_s));
+                }
+            }
+            CHECK(matched_cch == 20 && max_err_d < 1e-2 && max_err_t < 1e-2,
+                  "CchAccelerator iguala exactamente a Dijkstra CSR en 20 pares de Puno (dist y tiempo)");
+
+            // Bloqueo dinamico en CCH -> re-customiza sin reconstruir topologia
+            p_reg.bloquearJironCompleto("Jr. Lima", true);
+            const routing_core::ProjectedStop ca{1, 1500};
+            const routing_core::ProjectedStop cb{2, 25000};
+            routing_core::PointToPointPath pd_blk, pc_blk;
+            const bool fdb = dijk.shortestPathOneToOne(p_reg.core().grafo(), ca, cb, 3, false, pd_blk);
+            const bool fcb = cch.shortestPathOneToOne(p_reg.core().grafo(), ca, cb, 3, false, pc_blk);
+            const auto cch_st1 = cch.stats();
+            CHECK(fdb == fcb && (!fdb || std::abs(pd_blk.total_distance_m - pc_blk.total_distance_m) < 1e-2) &&
+                      std::abs(cch_st0.topology_build_ms - cch_st1.topology_build_ms) < 1e-9 &&
+                      cch_st1.customized_delta_version == p_reg.core().grafo().deltaVersion(),
+                  "CchAccelerator re-customiza tras bloqueo dinamico sin reconstruir topologia");
+            p_reg.bloquearJironCompleto("Jr. Lima", false);
+
+            // RoutingEngine con modo ROUTING_MODE_CCH_FASE4 (1 parada y 4 paradas)
+            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_CCH_FASE4);
+            const auto r_cch1 = p_reg.core().calcularRutaProyectada(
+                routing_core::ProjectedStop{1, 1200}, {routing_core::ProjectedStop{2, 22000}}, 3, false);
+            const auto r_cch4 = p_reg.core().calcularRutaProyectada(
+                routing_core::ProjectedStop{1, 1200},
+                {routing_core::ProjectedStop{2, 2500},
+                 routing_core::ProjectedStop{3, 8500},
+                 routing_core::ProjectedStop{4, 15500},
+                 routing_core::ProjectedStop{5, 22000}},
+                3,
+                false);
+            CHECK(r_cch1.stats.solver_code == routing_core::SOLVER_CCH && r_cch1.unreachable.empty() &&
+                      r_cch4.stats.solver_code == routing_core::SOLVER_CCH_HELD_KARP && r_cch4.unreachable.empty(),
+                  "RoutingEngine en modo CCH Fase 4 despacha SOLVER_CCH y SOLVER_CCH_HELD_KARP");
+            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_AUTO_FASE3);
+        } else {
+            CHECK(false, "Carga de puno_region_v2.prv2 para pruebas de Fase 4");
+        }
     }
 
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";

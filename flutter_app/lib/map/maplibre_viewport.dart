@@ -51,6 +51,9 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcRoute = 'puno_route_src';
   static const String _srcPreview = 'puno_preview_src';
   static const String _srcStops = 'puno_stops_src';
+  static const String _srcMst = 'puno_mst_src';
+  static const String _srcPaving = 'puno_paving_src';
+  static const String _srcEnergy = 'puno_energy_src';
 
   static const String _lyrDebugMesh = 'debug_mesh_layer';
   static const String _lyrDebugNodes = 'debug_nodes_layer';
@@ -58,6 +61,9 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrCadastre = 'cadastre_streets_layer';
   static const String _lyrBlockedCasing = 'blocked_streets_casing';
   static const String _lyrBlocked = 'blocked_streets_layer';
+  static const String _lyrMst = 'mst_layer';
+  static const String _lyrPaving = 'paving_layer';
+  static const String _lyrEnergy = 'energy_layer';
   static const String _lyrRouteCasing = 'route_casing_layer';
   static const String _lyrRoute = 'route_line_layer';
   static const String _lyrPreview = 'preview_draw_layer';
@@ -139,6 +145,18 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       id: _srcStops,
       data: GeoJsonData.json(c.marcadoresGeoJson),
     ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcMst,
+      data: GeoJsonData.text(c.mstGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcPaving,
+      data: GeoJsonData.text(c.asfaltadoGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcEnergy,
+      data: GeoJsonData.text(c.energiaGeoJson),
+    ));
 
     await style.layers.add(LineStyleLayer(
       id: _lyrDebugMesh,
@@ -190,6 +208,31 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       cap: const Literal(LineCap.round),
       color: const Literal(Color(0xFFFF1744)),
       width: const Literal(5.4),
+    ));
+
+    await style.layers.add(LineStyleLayer(
+      id: _lyrMst,
+      sourceId: _srcMst,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF06B6D4)),
+      width: const Literal(4.6),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrPaving,
+      sourceId: _srcPaving,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFFF59E0B)),
+      width: const Literal(5.2),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrEnergy,
+      sourceId: _srcEnergy,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF84CC16)),
+      width: const Literal(5.0),
     ));
 
     await style.layers.add(LineStyleLayer(
@@ -256,6 +299,9 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
       await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));
+      await style.sources.updateGeoJsonData(_srcMst, GeoJsonData.text(c.mstGeoJson));
+      await style.sources.updateGeoJsonData(_srcPaving, GeoJsonData.text(c.asfaltadoGeoJson));
+      await style.sources.updateGeoJsonData(_srcEnergy, GeoJsonData.text(c.energiaGeoJson));
       await style.sources.updateGeoJsonData(
         _srcDebugMesh,
         GeoJsonData.text(c.mostrarMalla ? c.mallaDebugGeoJson : MapStyleBuilder.vacioFeatureCollectionJson),

@@ -53,6 +53,10 @@ class RutaResultado {
         3 => 'A* + Held-Karp',
         4 => 'A* + SA+2-opt',
         5 => 'Dijkstra + Voraz',
+        6 => 'CCH',
+        7 => 'CCH + Held-Karp',
+        8 => 'CCH + SA+2-opt',
+        9 => 'Bellman-Ford Energético',
         _ => 'Dijkstra CSR',
       };
 

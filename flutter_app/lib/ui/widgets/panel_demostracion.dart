@@ -15,6 +15,7 @@ class PanelDemostracion extends StatefulWidget {
   final VoidCallback onSeleccionarArchivoCatastro;
   final VoidCallback onImportarCatastroGeoJson;
   final void Function(String capa) onCentrarCapaCatastro;
+  final VoidCallback? onAbrirIngenieriaMunicipal;
 
   const PanelDemostracion({
     super.key,
@@ -27,6 +28,7 @@ class PanelDemostracion extends StatefulWidget {
     required this.onSeleccionarArchivoCatastro,
     required this.onImportarCatastroGeoJson,
     required this.onCentrarCapaCatastro,
+    this.onAbrirIngenieriaMunicipal,
   });
 
   @override
@@ -400,6 +402,7 @@ class _PanelDemostracionState extends State<PanelDemostracion> {
                           children: [
                             for (final op in const [
                               (mode: 0, label: 'A* Bidir + Held-Karp/SA (F3)'),
+                              (mode: 3, label: 'CCH + Held-Karp/SA (F4)'),
                               (mode: 1, label: 'Dijkstra + Voraz (F1)'),
                             ])
                               ChoiceChip(
@@ -422,6 +425,46 @@ class _PanelDemostracionState extends State<PanelDemostracion> {
                           ],
                         ),
                         const SizedBox(height: 10),
+                        if (widget.grafo.cchStats.ready) ...[
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _buildMetricaChip(
+                                p: p,
+                                icono: Icons.account_tree_outlined,
+                                titulo: 'CCH Aristas / Altura',
+                                valor:
+                                    '${widget.grafo.cchStats.cchEdges} E • h=${widget.grafo.cchStats.elimTreeHeight}',
+                              ),
+                              _buildMetricaChip(
+                                p: p,
+                                icono: Icons.timer_outlined,
+                                titulo: 'CCH Topo / Custom',
+                                valor:
+                                    '${widget.grafo.cchStats.topologyBuildMs.toStringAsFixed(1)} / ${widget.grafo.cchStats.customizationMs.toStringAsFixed(1)} ms',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        if (widget.onAbrirIngenieriaMunicipal != null) ...[
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                widget.onAbrirIngenieriaMunicipal!();
+                              },
+                              icon: Icon(Icons.engineering_rounded, size: 17, color: p.acentoPrimario),
+                              label: Text(
+                                'Abrir Ingeniería Municipal (MST • Asfaltado • Energía)',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textoPrincipal),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         SearchIndexMetricsCard(
                           stats: widget.grafo.estadisticasBusqueda,
                           ultimaBusquedaUs: widget.grafo.ultimaBusquedaUs,

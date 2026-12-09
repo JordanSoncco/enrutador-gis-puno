@@ -1,6 +1,10 @@
 #include "enrutador.hpp"
 #include "routing_core/astar_bidirectional.hpp"
+#include "routing_core/bellman_ford_energy.hpp"
+#include "routing_core/cch_accelerator.hpp"
 #include "routing_core/knapsack_solver.hpp"
+#include "routing_core/mst_solver.hpp"
+#include "routing_core/municipal_analytics.hpp"
 #include "routing_core/tsp_solver.hpp"
 #include <algorithm>
 #include <chrono>
@@ -73,7 +77,11 @@ static double tspExactoFactorial(int inicio, const vector<int>& entregas,
     return mejor;
 }
 
-int main() {
+int main(int argc, char* argv[]) {
+    bool run_scale_peru = false;
+    for (int i = 1; i < argc; ++i) {
+        if (string(argv[i]) == "--scale-peru") run_scale_peru = true;
+    }
     using Reloj = chrono::high_resolution_clock;
     mt19937 rng(42);
 
@@ -315,6 +323,156 @@ int main() {
         cout << "5C Mochila N=50 W=500kg | 0/1 DP: " << setprecision(1) << k01.compute_time_us << " us (val="
              << k01.total_value << ", peso=" << k01.total_weight_kg << " kg, n=" << k01.selected.size()
              << ") | Fraccional: " << kfr.compute_time_us << " us (val=" << kfr.total_value << ")\n";
+
+        cout << "\n=== BENCHMARK 6: FASE 4 (CCH, MST, BELLMAN-FORD ENERGETICO, ASFALTADO Y ESCALA PERU) ===\n";
+        routing_core::CchAccelerator cch;
+        cch.ensureTopology(region.core().grafo());
+        cch.ensureCustomized(region.core().grafo(), 3, false);
+        const auto cch_s0 = cch.stats();
+
+        double sum_us_cch = 0.0, sum_us_a4 = 0.0, sum_us_d4 = 0.0;
+        size_t sum_exp_cch = 0, sum_exp_a4 = 0, sum_exp_d4 = 0;
+        for (int k = 0; k < 20; ++k) {
+            routing_core::ProjectedStop o{1, 500 + k * 900};
+            routing_core::ProjectedStop t{2, 22000 + k * 1400};
+            routing_core::PointToPointPath pd, pa, pc;
+            auto td0 = Reloj::now();
+            b5_dijk.shortestPathOneToOne(region.core().grafo(), o, t, 3, false, pd);
+            auto td1 = Reloj::now();
+            auto ta0 = Reloj::now();
+            b5_astar.shortestPathOneToOne(region.core().grafo(), o, t, 3, false, pa);
+            auto ta1 = Reloj::now();
+            auto tc0 = Reloj::now();
+            cch.shortestPathOneToOne(region.core().grafo(), o, t, 3, false, pc);
+            auto tc1 = Reloj::now();
+            sum_us_d4 += chrono::duration<double, micro>(td1 - td0).count();
+            sum_us_a4 += chrono::duration<double, micro>(ta1 - ta0).count();
+            sum_us_cch += chrono::duration<double, micro>(tc1 - tc0).count();
+            sum_exp_d4 += pd.nodes_expanded;
+            sum_exp_a4 += pa.nodes_expanded;
+            sum_exp_cch += pc.nodes_expanded;
+        }
+        region.bloquearJironCompleto("Jr. Lima", true);
+        cch.ensureCustomized(region.core().grafo(), 3, false);
+        const double recustom_ms = cch.stats().customization_ms;
+        region.bloquearJironCompleto("Jr. Lima", false);
+
+        cout << "6A CCH Build: topo=" << setprecision(2) << cch_s0.topology_build_ms
+             << " ms | custom=" << cch_s0.customization_ms << " ms | recustom_bloqueo=" << recustom_ms
+             << " ms | cch_edges=" << cch_s0.cch_edges << " | elim_h=" << cch_s0.elim_tree_height << "\n";
+        cout << "6A Consultas (20 pares Puno): CCH=" << setprecision(1) << (sum_us_cch / 20.0)
+             << " us (" << (sum_exp_cch / 20) << " nodos) | A*=" << (sum_us_a4 / 20.0)
+             << " us (" << (sum_exp_a4 / 20) << " nodos) | Dijkstra=" << (sum_us_d4 / 20.0)
+             << " us (" << (sum_exp_d4 / 20) << " nodos) | Speedup CCH/Dijkstra="
+             << setprecision(1) << (sum_us_d4 / max(1.0, sum_us_cch)) << "x\n";
+
+        // 6B: MST Kruskal vs Prim sobre sector urbano de Puno
+        const auto mst_k = region.core().calcularMstSector({-15.86, -70.05, -15.82, -70.00, 6000, false, 180.0});
+        const auto mst_p = region.core().calcularMstSector({-15.86, -70.05, -15.82, -70.00, 6000, true, 180.0});
+        const double mst_ahorro = mst_k.original_length_m > 0.0
+                                      ? ((mst_k.original_length_m - mst_k.total_length_m) / mst_k.original_length_m * 100.0)
+                                      : 0.0;
+        cout << "6B MST Sector Puno: orig=" << setprecision(2) << (mst_k.original_length_m / 1000.0)
+             << " km -> MST=" << (mst_k.total_length_m / 1000.0) << " km (ahorro=" << mst_ahorro
+             << "%, aristas=" << mst_k.edges_selected << ", comp=" << mst_k.components << ") | Kruskal="
+             << setprecision(1) << mst_k.compute_time_us << " us | Prim=" << mst_p.compute_time_us << " us\n";
+
+        // 6C: Bellman-Ford Energetico en descenso Alto Puno -> Lago
+        const auto sn_top = region.core().mapMatch(-15.8140, -70.0420, -1.0, 500.0, 0);
+        const auto sn_low = region.core().mapMatch(-15.8400, -70.0190, -1.0, 500.0, 0);
+        if (sn_top.found && sn_low.found) {
+            routing_core::ProjectedStop st_o{1, 0, sn_top.edge_id, sn_top.fraction_t, sn_top.proj_lat, sn_top.proj_lon};
+            routing_core::ProjectedStop st_d{2, 0, sn_low.edge_id, sn_low.fraction_t, sn_low.proj_lat, sn_low.proj_lon};
+            const auto er = region.core().calcularRutaEnergeticaBellmanFord(st_o, st_d, 0, {});
+            cout << "6C Bellman-Ford Energetico (Alto Puno->Lago): neto=" << setprecision(1) << er.total_energy_wh
+                 << " Wh | regen=" << er.regen_recovered_wh << " Wh | aristas_neg=" << er.negative_edges_traversed
+                 << " | tiempo=" << setprecision(2) << (er.compute_time_us / 1000.0) << " ms (V_sub="
+                 << er.subgraph_nodes << ")\n";
+        }
+
+        // 6D: Knapsack Asfaltado Municipal
+        const auto pav = region.core().optimizarPresupuestoAsfaltado(-15.86, -70.05, -15.82, -70.00, 1500000.0, 60);
+        cout << "6D Knapsack Asfaltado (S/ 1.5M): proy=" << pav.selected.size() << "/" << pav.total_candidates
+             << " | usado=S/ " << setprecision(0) << pav.used_budget_soles << " | impacto=" << setprecision(1)
+             << pav.total_impact << " (cota LP=" << pav.fractional_upper_bound << ") | tiempo="
+             << pav.compute_time_us << " us\n";
+    }
+
+    // 6E: Escalabilidad Nacional (Escala Peru: 300k por defecto o 3,000,000 nodos con --scale-peru)
+    {
+        const uint32_t rows = run_scale_peru ? 1500u : 500u;
+        const uint32_t cols = run_scale_peru ? 2000u : 600u;
+        const uint32_t total_n = rows * cols;
+        const uint32_t total_e = (rows * (cols - 1)) + ((rows - 1) * cols);
+
+        auto tg0 = Reloj::now();
+        routing_core::BaseGraphData bg;
+        bg.lat_e6.resize(total_n);
+        bg.lon_e6.resize(total_n);
+        bg.elev_m.assign(total_n, 2500);
+        for (uint32_t r = 0; r < rows; ++r) {
+            for (uint32_t c = 0; c < cols; ++c) {
+                const uint32_t idx = r * cols + c;
+                bg.lat_e6[idx] = static_cast<int32_t>((-18.0 + (18.0 * r) / rows) * 1e6);
+                bg.lon_e6[idx] = static_cast<int32_t>((-81.0 + (12.0 * c) / cols) * 1e6);
+            }
+        }
+        bg.edge_u.reserve(total_e);
+        bg.edge_v.reserve(total_e);
+        bg.edge_m.reserve(total_e);
+        bg.edge_t.reserve(total_e);
+        bg.edge_clase.assign(total_e, 4);
+        bg.edge_via.assign(total_e, 0);
+        bg.edge_name.assign(total_e, 0);
+        bg.geom_head.assign(total_e + 1, 0);
+        bg.pool_names.push_back("Red_Nacional_Peru");
+        for (uint32_t r = 0; r < rows; ++r) {
+            for (uint32_t c = 0; c < cols; ++c) {
+                const uint32_t u = r * cols + c;
+                if (c + 1 < cols) {
+                    bg.edge_u.push_back(u);
+                    bg.edge_v.push_back(u + 1);
+                    bg.edge_m.push_back(500.0f);
+                    bg.edge_t.push_back(30.0f);
+                }
+                if (r + 1 < rows) {
+                    bg.edge_u.push_back(u);
+                    bg.edge_v.push_back(u + cols);
+                    bg.edge_m.push_back(500.0f);
+                    bg.edge_t.push_back(30.0f);
+                }
+            }
+        }
+
+        routing_core::GrafoVialCSR peru_g;
+        peru_g.cargarBase(std::move(bg));
+        auto tg1 = Reloj::now();
+        const double build_ms = chrono::duration<double, milli>(tg1 - tg0).count();
+
+        const size_t csr_bytes = peru_g.edgesOut().size() * sizeof(routing_core::EdgeCSR) +
+                                 peru_g.headOut().size() * sizeof(uint32_t) +
+                                 peru_g.headIn().size() * sizeof(uint32_t) +
+                                 static_cast<size_t>(total_n) * (4 + 4 + 2);
+        const double csr_mb = static_cast<double>(csr_bytes) / (1024.0 * 1024.0);
+
+        routing_core::BidirectionalAStarAccelerator astar_p;
+        routing_core::PointToPointPath p_peru;
+        auto tq0 = Reloj::now();
+        astar_p.shortestPathOneToOne(
+            peru_g,
+            routing_core::ProjectedStop{1, 1},
+            routing_core::ProjectedStop{2, static_cast<int32_t>(total_n)},
+            0,
+            false,
+            p_peru);
+        auto tq1 = Reloj::now();
+        const double q_ms = chrono::duration<double, milli>(tq1 - tq0).count();
+
+        cout << "6E Escala Nacional (" << total_n << " nodos, " << peru_g.edgesOut().size()
+             << " aristas dir EdgeCSR): build=" << setprecision(1) << build_ms
+             << " ms | RAM CSR=" << csr_mb << " MB (" << setprecision(1) << (static_cast<double>(csr_bytes) / total_n)
+             << " B/nodo) | A* Bidir punta-a-punta=" << q_ms << " ms (found=" << (p_peru.found ? "OK" : "ERR")
+             << ", exp=" << p_peru.nodes_expanded << " nodos)\n";
     }
     return 0;
 }

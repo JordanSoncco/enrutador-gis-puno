@@ -1,8 +1,12 @@
 #include "ffi_bridge.h"
 #include "enrutador.hpp"
 #include "geojson_parser.hpp"
+#include "routing_core/bellman_ford_energy.hpp"
 #include "routing_core/cadastre_pipeline.hpp"
+#include "routing_core/cch_accelerator.hpp"
 #include "routing_core/knapsack_solver.hpp"
+#include "routing_core/mst_solver.hpp"
+#include "routing_core/municipal_analytics.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -582,7 +586,7 @@ int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
 void motor_fijar_algoritmo_ruteo(void* ptr, int32_t mode) {
     if (!ptr) return;
     try {
-        const std::uint8_t m = (mode >= 0 && mode <= 2)
+        const std::uint8_t m = (mode >= 0 && mode <= 3)
                                    ? static_cast<std::uint8_t>(mode)
                                    : routing_core::ROUTING_MODE_AUTO_FASE3;
         static_cast<EnrutadorUrbano*>(ptr)->core().fijarModoAlgoritmo(m);
@@ -627,6 +631,220 @@ int32_t motor_optimizar_carga_mochila(
             out_stats->total_value = r.total_value;
             out_stats->compute_time_us = r.compute_time_us;
             out_stats->algorithm_code = fractional ? 2u : 1u;
+        }
+        return total;
+    } catch (...) {
+        return 0;
+    }
+}
+
+bool motor_preparar_cch(void* ptr, int32_t mode_mask, bool optimize_time, MotorCchStats* out_stats) {
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorCchStats));
+    if (!ptr) return false;
+    try {
+        const auto s = static_cast<EnrutadorUrbano*>(ptr)->core().prepararCch(
+            static_cast<std::uint8_t>(mode_mask), optimize_time);
+        if (out_stats) {
+            out_stats->ready = s.ready ? 1 : 0;
+            out_stats->num_nodes = s.num_nodes;
+            out_stats->cch_edges = s.cch_edges;
+            out_stats->elim_tree_height = s.elim_tree_height;
+            out_stats->topology_build_ms = s.topology_build_ms;
+            out_stats->customization_ms = s.customization_ms;
+            out_stats->customized_delta_version = s.customized_delta_version;
+        }
+        return s.ready;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool motor_obtener_estadisticas_cch(void* ptr, MotorCchStats* out_stats) {
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorCchStats));
+    if (!ptr || !out_stats) return false;
+    try {
+        const auto s = static_cast<EnrutadorUrbano*>(ptr)->core().estadisticasCch();
+        out_stats->ready = s.ready ? 1 : 0;
+        out_stats->num_nodes = s.num_nodes;
+        out_stats->cch_edges = s.cch_edges;
+        out_stats->elim_tree_height = s.elim_tree_height;
+        out_stats->topology_build_ms = s.topology_build_ms;
+        out_stats->customization_ms = s.customization_ms;
+        out_stats->customized_delta_version = s.customized_delta_version;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+int32_t motor_calcular_mst_sector(
+    void* ptr,
+    double min_lat,
+    double min_lon,
+    double max_lat,
+    double max_lon,
+    int32_t max_edges,
+    bool use_prim,
+    double cost_per_m,
+    char* out_geojson,
+    int32_t cap_geojson,
+    MotorMstStats* out_stats) {
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorMstStats));
+    if (!ptr) return 0;
+    try {
+        auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        routing_core::MstOptions opts;
+        opts.min_lat = min_lat;
+        opts.min_lon = min_lon;
+        opts.max_lat = max_lat;
+        opts.max_lon = max_lon;
+        opts.max_edges = static_cast<std::uint32_t>(std::max(1, max_edges));
+        opts.use_prim = use_prim;
+        opts.cost_per_meter_soles = cost_per_m > 0.0 ? cost_per_m : 180.0;
+
+        const auto mst = core.calcularMstSector(opts);
+        const std::string geo = routing_core::MstSolver::exportGeoJson(core.grafo(), mst);
+        const int32_t glen = static_cast<int32_t>(geo.size());
+        if (out_geojson && cap_geojson > 0) {
+            const int32_t copy_n = std::min(glen, cap_geojson - 1);
+            if (copy_n > 0) std::memcpy(out_geojson, geo.data(), static_cast<std::size_t>(copy_n));
+            out_geojson[copy_n] = '\0';
+        }
+        if (out_stats) {
+            out_stats->ok = mst.ok ? 1 : 0;
+            out_stats->algorithm_code = mst.algorithm_code;
+            out_stats->nodes_covered = mst.nodes_covered;
+            out_stats->edges_selected = mst.edges_selected;
+            out_stats->candidate_edges = mst.candidate_edges;
+            out_stats->components = mst.components;
+            out_stats->total_length_m = mst.total_length_m;
+            out_stats->original_length_m = mst.original_length_m;
+            out_stats->estimated_cost_soles = mst.estimated_cost_soles;
+            out_stats->compute_time_us = mst.compute_time_us;
+            out_stats->geojson_len = glen;
+        }
+        return glen;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t motor_calcular_ruta_energetica(
+    void* ptr,
+    const MotorStopPoint* origin,
+    const MotorStopPoint* target,
+    int32_t mode_mask,
+    double mass_kg,
+    double regen_efficiency,
+    bool use_spfa,
+    int32_t* out_camino,
+    int32_t cap_camino,
+    double* out_poly_lat,
+    double* out_poly_lon,
+    int32_t cap_poly,
+    MotorEnergyRouteStats* out_stats) {
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorEnergyRouteStats));
+    if (!ptr || !origin || !target) return 0;
+    try {
+        const auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        routing_core::EnergyModelParams params;
+        params.mass_kg = mass_kg > 1.0 ? mass_kg : 1600.0;
+        params.regen_efficiency = std::clamp(regen_efficiency, 0.0, 1.0);
+        params.use_spfa = use_spfa;
+
+        const auto er = core.calcularRutaEnergeticaBellmanFord(
+            aProjectedStop(*origin), aProjectedStop(*target), static_cast<std::uint8_t>(mode_mask), params);
+
+        if (out_camino && cap_camino > 0) {
+            const int32_t n = std::min<int32_t>(cap_camino, static_cast<int32_t>(er.external_nodes.size()));
+            for (int32_t i = 0; i < n; ++i) out_camino[i] = er.external_nodes[i];
+        }
+        if (out_poly_lat && out_poly_lon && cap_poly > 0) {
+            const int32_t n = std::min<int32_t>(cap_poly, static_cast<int32_t>(er.poly_lat.size()));
+            for (int32_t i = 0; i < n; ++i) {
+                out_poly_lat[i] = er.poly_lat[i];
+                out_poly_lon[i] = er.poly_lon[i];
+            }
+        }
+        if (out_stats) {
+            out_stats->found = er.found ? 1 : 0;
+            out_stats->negative_cycle_detected = er.negative_cycle_detected ? 1 : 0;
+            out_stats->total_energy_wh = er.total_energy_wh;
+            out_stats->regen_recovered_wh = er.regen_recovered_wh;
+            out_stats->total_distance_m = er.total_distance_m;
+            out_stats->elevation_gain_m = er.elevation_gain_m;
+            out_stats->elevation_loss_m = er.elevation_loss_m;
+            out_stats->negative_edges_traversed = er.negative_edges_traversed;
+            out_stats->relaxations = er.relaxations;
+            out_stats->iterations = er.iterations;
+            out_stats->subgraph_nodes = er.subgraph_nodes;
+            out_stats->compute_time_us = er.compute_time_us;
+            out_stats->num_camino = static_cast<int32_t>(er.external_nodes.size());
+            out_stats->num_poly = static_cast<int32_t>(er.poly_lat.size());
+        }
+        return static_cast<int32_t>(er.poly_lat.size());
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t motor_optimizar_asfaltado_sector(
+    void* ptr,
+    double min_lat,
+    double min_lon,
+    double max_lat,
+    double max_lon,
+    double budget_soles,
+    int32_t max_projects,
+    MotorPavingSelection* out_selected,
+    int32_t cap_selected,
+    char* out_geojson,
+    int32_t cap_geojson,
+    MotorPavingStats* out_stats) {
+    if (out_stats) std::memset(out_stats, 0, sizeof(MotorPavingStats));
+    if (!ptr) return 0;
+    try {
+        const auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        const auto pb = core.optimizarPresupuestoAsfaltado(
+            min_lat,
+            min_lon,
+            max_lat,
+            max_lon,
+            budget_soles,
+            static_cast<std::uint32_t>(std::max(1, max_projects)));
+
+        const int32_t total = static_cast<int32_t>(pb.selected.size());
+        if (out_selected && cap_selected > 0) {
+            const int32_t n = std::min(total, cap_selected);
+            for (int32_t i = 0; i < n; ++i) {
+                std::memset(&out_selected[i], 0, sizeof(MotorPavingSelection));
+                out_selected[i].project_id = pb.selected[i].project_id;
+                out_selected[i].length_m = pb.selected[i].length_m;
+                out_selected[i].cost_soles = pb.selected[i].cost_soles;
+                out_selected[i].impact_score = pb.selected[i].impact_score;
+                out_selected[i].fraction = pb.selected[i].fraction;
+                out_selected[i].edge_count = pb.selected[i].edge_count;
+                copiarCStrSeguro(out_selected[i].jiron_name, sizeof(out_selected[i].jiron_name), pb.selected[i].jiron_name);
+            }
+        }
+        const std::string geo = routing_core::MunicipalAnalytics::exportPavingGeoJson(core.grafo(), pb);
+        const int32_t glen = static_cast<int32_t>(geo.size());
+        if (out_geojson && cap_geojson > 0) {
+            const int32_t copy_n = std::min(glen, cap_geojson - 1);
+            if (copy_n > 0) std::memcpy(out_geojson, geo.data(), static_cast<std::size_t>(copy_n));
+            out_geojson[copy_n] = '\0';
+        }
+        if (out_stats) {
+            out_stats->ok = pb.ok ? 1 : 0;
+            out_stats->budget_soles = pb.budget_soles;
+            out_stats->used_budget_soles = pb.used_budget_soles;
+            out_stats->total_impact = pb.total_impact;
+            out_stats->fractional_upper_bound = pb.fractional_upper_bound;
+            out_stats->total_length_m = pb.total_length_m;
+            out_stats->total_candidates = pb.total_candidates;
+            out_stats->num_selected = total;
+            out_stats->compute_time_us = pb.compute_time_us;
+            out_stats->geojson_len = glen;
         }
         return total;
     } catch (...) {

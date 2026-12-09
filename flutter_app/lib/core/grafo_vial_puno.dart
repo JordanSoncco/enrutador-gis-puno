@@ -125,6 +125,10 @@ class GrafoVialPuno extends ChangeNotifier {
   Map<String, Object?>? _mascaraCatastroPolygon;
   String _mallaDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _nodosDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
+  String _mstGeoJson = '{"type":"FeatureCollection","features":[]}';
+  String _asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}';
+  String _energiaGeoJson = '{"type":"FeatureCollection","features":[]}';
+  CchStatsOutput _cchStats = CchStatsOutput.empty;
   List<SearchHit> _jironesIniciales = const [];
   List<SearchHit> _poisIniciales = const [];
 
@@ -155,7 +159,7 @@ class GrafoVialPuno extends ChangeNotifier {
   int _contadorCallesNuevas = 1;
   bool _cargandoRed = true;
   int _nodosEvaluadosUltimaRuta = 0;
-  int _algoritmoRuteo = 0; // 0=Auto Fase 3 (A*+Held-Karp/SA), 1=Legacy Dijkstra+Voraz, 2=A*+Voraz
+  int _algoritmoRuteo = 0; // 0=Auto Fase 3, 1=Legacy Dijkstra+Voraz, 2=A*+Voraz, 3=CCH Fase 4
   bool _motorInicializado = false;
   Set<int> _virtualesSincronizados = {};
   bool _persistenciaHabilitada = false;
@@ -175,6 +179,14 @@ class GrafoVialPuno extends ChangeNotifier {
   Map<String, Object?>? get mascaraCatastroPolygon => _mascaraCatastroPolygon;
   String get mallaDebugGeoJson => _mallaDebugGeoJson;
   String get nodosDebugGeoJson => _nodosDebugGeoJson;
+  String get mstGeoJson => _mstGeoJson;
+  String get asfaltadoGeoJson => _asfaltadoGeoJson;
+  String get energiaGeoJson => _energiaGeoJson;
+  CchStatsOutput get cchStats => _cchStats;
+  bool get tieneOverlaysIngenieria =>
+      _mstGeoJson.contains('"Feature"') ||
+      _asfaltadoGeoJson.contains('"Feature"') ||
+      _energiaGeoJson.contains('"Feature"');
   List<SearchHit> get jironesIniciales => _jironesIniciales;
   List<SearchHit> get poisIniciales => _poisIniciales;
   Map<int, EsquinaNode> get esquinas => _esquinas;
@@ -1218,12 +1230,193 @@ class GrafoVialPuno extends ChangeNotifier {
   }
 
   Future<void> fijarAlgoritmoRuteo(int mode) async {
-    if (_algoritmoRuteo == mode) return;
-    _algoritmoRuteo = mode;
+    final safeMode = mode.clamp(0, 3);
+    if (_algoritmoRuteo == safeMode) return;
+    _algoritmoRuteo = safeMode;
     if (_usarIsolate && _isolateClient.estaIniciado) {
-      await _isolateClient.fijarAlgoritmoRuteo(mode);
+      await _isolateClient.fijarAlgoritmoRuteo(safeMode);
+      if (safeMode == 3) {
+        unawaited(prepararCchAsync());
+      }
     }
     recalcularRuta();
+  }
+
+  Future<CchStatsOutput> prepararCchAsync() async {
+    if (!_usarIsolate || !_isolateClient.estaIniciado) {
+      return _cchStats;
+    }
+    final stats = await _isolateClient.prepararCch(
+      modeMask: _modoTransporte.mascaraMotor,
+      optimizeTime: false,
+    );
+    if (_disposed) return stats;
+    _cchStats = stats;
+    notifyListeners();
+    return stats;
+  }
+
+  void limpiarOverlaysIngenieria() {
+    const vacio = '{"type":"FeatureCollection","features":[]}';
+    if (_mstGeoJson == vacio && _asfaltadoGeoJson == vacio && _energiaGeoJson == vacio) return;
+    _mstGeoJson = vacio;
+    _asfaltadoGeoJson = vacio;
+    _energiaGeoJson = vacio;
+    notifyListeners();
+  }
+
+  Future<MstSectorOutput?> calcularMstSectorAsync(
+    GeoBounds bounds, {
+    bool usePrim = false,
+    double costPerM = 180.0,
+  }) async {
+    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
+    final res = await _isolateClient.calcularMstSector(
+      minLat: bounds.south,
+      minLon: bounds.west,
+      maxLat: bounds.north,
+      maxLon: bounds.east,
+      usePrim: usePrim,
+      costPerM: costPerM,
+    );
+    if (_disposed) return res;
+    if (res.geoJson.isNotEmpty) _mstGeoJson = res.geoJson;
+    notifyListeners();
+    return res;
+  }
+
+  Future<EnergyRouteOutput?> calcularRutaEnergeticaAsync({
+    LatLng? origen,
+    LatLng? destino,
+    double massKg = 1600.0,
+    double regenEfficiency = 0.65,
+    bool useSpfa = true,
+  }) async {
+    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
+
+    StopProjectionInput? origStop;
+    StopProjectionInput? destStop;
+
+    if (origen != null && destino != null) {
+      final s1 = await _isolateClient.mapMatch(
+        lat: origen.latitude,
+        lon: origen.longitude,
+        maxMeters: 500.0,
+        modeMask: _modoTransporte.mascaraMotor,
+      );
+      final s2 = await _isolateClient.mapMatch(
+        lat: destino.latitude,
+        lon: destino.longitude,
+        maxMeters: 500.0,
+        modeMask: _modoTransporte.mascaraMotor,
+      );
+      if (s1.found && s2.found) {
+        origStop = StopProjectionInput(
+          stopId: 1,
+          edgeId: s1.edgeId,
+          fractionT: s1.fractionT,
+          lat: s1.punto.latitude,
+          lon: s1.punto.longitude,
+        );
+        destStop = StopProjectionInput(
+          stopId: 2,
+          edgeId: s2.edgeId,
+          fractionT: s2.fractionT,
+          lat: s2.punto.latitude,
+          lon: s2.punto.longitude,
+        );
+      }
+    } else if (_origenSeleccionado != null && _entregasSeleccionadas.isNotEmpty) {
+      origStop = _aStopInput(_origenSeleccionado!);
+      destStop = _aStopInput(_entregasSeleccionadas.first);
+    } else {
+      final s1 = await _isolateClient.mapMatch(
+        lat: -15.8140,
+        lon: -70.0420,
+        maxMeters: 500.0,
+        modeMask: _modoTransporte.mascaraMotor,
+      );
+      final s2 = await _isolateClient.mapMatch(
+        lat: -15.8400,
+        lon: -70.0190,
+        maxMeters: 500.0,
+        modeMask: _modoTransporte.mascaraMotor,
+      );
+      if (s1.found && s2.found) {
+        origStop = StopProjectionInput(
+          stopId: 1,
+          edgeId: s1.edgeId,
+          fractionT: s1.fractionT,
+          lat: s1.punto.latitude,
+          lon: s1.punto.longitude,
+        );
+        destStop = StopProjectionInput(
+          stopId: 2,
+          edgeId: s2.edgeId,
+          fractionT: s2.fractionT,
+          lat: s2.punto.latitude,
+          lon: s2.punto.longitude,
+        );
+      }
+    }
+
+    if (origStop == null || destStop == null) return null;
+
+    final res = await _isolateClient.calcularRutaEnergetica(
+      origin: origStop,
+      target: destStop,
+      modeMask: _modoTransporte.mascaraMotor,
+      massKg: massKg,
+      regenEfficiency: regenEfficiency,
+      useSpfa: useSpfa,
+    );
+    if (_disposed) return res;
+
+    if (res.found && res.polilinea.length >= 2) {
+      _energiaGeoJson = jsonEncode({
+        'type': 'FeatureCollection',
+        'features': [
+          {
+            'type': 'Feature',
+            'properties': {
+              'kind': 'energy_route',
+              'wh': res.totalEnergyWh,
+              'regen_wh': res.regenRecoveredWh,
+            },
+            'geometry': {
+              'type': 'LineString',
+              'coordinates': [
+                for (final p in res.polilinea) [p.longitude, p.latitude],
+              ],
+            },
+          },
+        ],
+      });
+    } else {
+      _energiaGeoJson = '{"type":"FeatureCollection","features":[]}';
+    }
+    notifyListeners();
+    return res;
+  }
+
+  Future<PavingBudgetOutput?> optimizarAsfaltadoSectorAsync(
+    GeoBounds bounds, {
+    required double budgetSoles,
+    int maxProjects = 60,
+  }) async {
+    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
+    final res = await _isolateClient.optimizarAsfaltadoSector(
+      minLat: bounds.south,
+      minLon: bounds.west,
+      maxLat: bounds.north,
+      maxLon: bounds.east,
+      budgetSoles: budgetSoles,
+      maxProjects: maxProjects,
+    );
+    if (_disposed) return res;
+    if (res.geoJson.isNotEmpty) _asfaltadoGeoJson = res.geoJson;
+    notifyListeners();
+    return res;
   }
 
   Future<KnapsackOutput> optimizarCargaMochila({

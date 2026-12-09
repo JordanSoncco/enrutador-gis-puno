@@ -13,6 +13,9 @@ class MapaCapasSnapshot {
   final Map<String, Object?>? mascaraCatastroPolygon;
   final String mallaDebugGeoJson;
   final String nodosDebugGeoJson;
+  final String mstGeoJson;
+  final String asfaltadoGeoJson;
+  final String energiaGeoJson;
   final bool mostrarMalla;
   final bool mostrarNodos;
 
@@ -25,6 +28,9 @@ class MapaCapasSnapshot {
     required this.mascaraCatastroPolygon,
     required this.mallaDebugGeoJson,
     required this.nodosDebugGeoJson,
+    this.mstGeoJson = '{"type":"FeatureCollection","features":[]}',
+    this.asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}',
+    this.energiaGeoJson = '{"type":"FeatureCollection","features":[]}',
     required this.mostrarMalla,
     required this.mostrarNodos,
   });

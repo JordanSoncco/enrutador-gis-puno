@@ -35,6 +35,9 @@ class PanelMunicipal extends StatefulWidget {
   final VoidCallback onAplicarActualizacionCatastro;
   final void Function(CalleEdge calle)? onEliminarCalleManual;
   final VoidCallback? onDeshacer;
+  final VoidCallback? onAbrirIngenieriaMunicipal;
+  final bool tieneOverlaysIngenieria;
+  final VoidCallback? onLimpiarOverlaysIngenieria;
 
   const PanelMunicipal({
     super.key,
@@ -57,6 +60,9 @@ class PanelMunicipal extends StatefulWidget {
     required this.onAplicarActualizacionCatastro,
     this.onEliminarCalleManual,
     this.onDeshacer,
+    this.onAbrirIngenieriaMunicipal,
+    this.tieneOverlaysIngenieria = false,
+    this.onLimpiarOverlaysIngenieria,
   });
 
   @override
@@ -249,6 +255,40 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
             ),
           ],
         ),
+
+        if (widget.onAbrirIngenieriaMunicipal != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: widget.onAbrirIngenieriaMunicipal,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: p.acentoPrimario,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.engineering_rounded, size: 18),
+                  label: const Text(
+                    'Ingeniería Municipal (MST • Asfaltado • Energía)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              if (widget.tieneOverlaysIngenieria && widget.onLimpiarOverlaysIngenieria != null) ...[
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'Limpiar capas de ingeniería',
+                  onPressed: widget.onLimpiarOverlaysIngenieria,
+                  icon: Icon(Icons.layers_clear_rounded, size: 18, color: p.rojoBloqueo),
+                ),
+              ],
+            ],
+          ),
+        ],
 
         // Resumen de bloqueos activos
         if (totalBloqueos > 0) ...[

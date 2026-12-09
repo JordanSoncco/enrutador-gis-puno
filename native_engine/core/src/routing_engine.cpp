@@ -1,6 +1,10 @@
 #include "routing_core/accelerator.hpp"
 
 #include "routing_core/astar_bidirectional.hpp"
+#include "routing_core/bellman_ford_energy.hpp"
+#include "routing_core/cch_accelerator.hpp"
+#include "routing_core/mst_solver.hpp"
+#include "routing_core/municipal_analytics.hpp"
 #include "routing_core/prv2_io.hpp"
 #include "routing_core/tsp_solver.hpp"
 
@@ -420,7 +424,11 @@ void appendLegToRouteResult(const GrafoVialCSR& g,
 // ---------------------------------------------------------------------------
 // RoutingEngine
 // ---------------------------------------------------------------------------
-RoutingEngine::RoutingEngine() : accel_(std::make_unique<BidirectionalAStarAccelerator>()) {}
+RoutingEngine::RoutingEngine()
+    : accel_(std::make_unique<BidirectionalAStarAccelerator>()),
+      cch_accel_(std::make_unique<CchAccelerator>()) {}
+
+RoutingEngine::~RoutingEngine() = default;
 
 bool RoutingEngine::cargarBinario(const std::string& ruta) {
     if (!cargarBinarioPRV(ruta, grafo_)) return false;
@@ -513,7 +521,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
     res.stats.solver_code =
         (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ)
             ? (deliveries.size() > 1 ? SOLVER_DIJKSTRA_VORAZ : SOLVER_DIJKSTRA_CSR)
-            : SOLVER_ASTAR_BIDIR;
+            : (routing_mode_ == ROUTING_MODE_CCH_FASE4 ? SOLVER_CCH : SOLVER_ASTAR_BIDIR);
     if (deliveries.empty()) return res;
 
     if (!stopUsable(grafo_, origin, mode_mask)) {
@@ -578,11 +586,14 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         return res;
     }
 
-    // Modo AUTO_FASE3:
-    //  - 1 parada: A* Bidireccional directo (sin Dijkstra previo)
+    // Modo AUTO_FASE3 / CCH_FASE4:
+    const bool use_cch = (routing_mode_ == ROUTING_MODE_CCH_FASE4);
+    const IAceleradorRuteo* leg_solver = use_cch ? static_cast<const IAceleradorRuteo*>(cch_accel_.get()) : accel_.get();
+
+    //  - 1 parada: consulta directa 1->1 sin Dijkstra previo
     if (deliveries.size() == 1) {
         PointToPointPath leg;
-        if (accel_->shortestPathOneToOne(grafo_, origin, deliveries[0], mode_mask, optimize_time, leg) && leg.found) {
+        if (leg_solver->shortestPathOneToOne(grafo_, origin, deliveries[0], mode_mask, optimize_time, leg) && leg.found) {
             total_expanded = leg.nodes_expanded;
             appendLegToRouteResult(grafo_, origin, deliveries[0], leg, res);
             res.delivery_order.push_back(deliveries[0].stop_id);
@@ -590,19 +601,31 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
             total_expanded = leg.nodes_expanded;
             res.unreachable.push_back(deliveries[0].stop_id);
         }
-        res.stats.solver_code = SOLVER_ASTAR_BIDIR;
+        res.stats.solver_code = use_cch ? SOLVER_CCH : SOLVER_ASTAR_BIDIR;
         const auto t1 = std::chrono::steady_clock::now();
         res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
         res.stats.nodes_expanded = total_expanded;
         return res;
     }
 
-    //  - >= 2 paradas: filtrar alcanzables desde origen con 1 Dijkstra 1->M, luego matriz (M+1)x(M+1) + Held-Karp / SA+2-opt + reconstruccion A* Bidireccional
+    //  - >= 2 paradas: filtrar alcanzables, matriz (M+1)x(M+1) + Held-Karp / SA+2-opt + reconstruccion exacta
     std::vector<double> c0;
     std::vector<NodeId> ex0;
     std::vector<EdgeId> ee0;
-    dijkstra_accel_.dijkstraOneToMany(grafo_, origin, deliveries, mode_mask, optimize_time, ctx_, c0, ex0, ee0);
-    total_expanded += ctx_.last_expanded;
+    if (use_cch && deliveries.size() <= 20) {
+        cch_accel_->ensureCustomized(grafo_, mode_mask, optimize_time);
+        c0.assign(deliveries.size(), INF_COST);
+        for (std::size_t j = 0; j < deliveries.size(); ++j) {
+            PointToPointPath p0;
+            if (cch_accel_->shortestPathOneToOne(grafo_, origin, deliveries[j], mode_mask, optimize_time, p0) && p0.found) {
+                c0[j] = p0.total_cost;
+            }
+            total_expanded += p0.nodes_expanded;
+        }
+    } else {
+        dijkstra_accel_.dijkstraOneToMany(grafo_, origin, deliveries, mode_mask, optimize_time, ctx_, c0, ex0, ee0);
+        total_expanded += ctx_.last_expanded;
+    }
 
     std::vector<std::size_t> reach_idx;
     std::vector<ProjectedStop> reach_stops;
@@ -619,34 +642,54 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
     const std::size_t m = reach_stops.size();
     if (m == 1) {
         PointToPointPath leg;
-        if (accel_->shortestPathOneToOne(grafo_, origin, reach_stops[0], mode_mask, optimize_time, leg) && leg.found) {
+        if (leg_solver->shortestPathOneToOne(grafo_, origin, reach_stops[0], mode_mask, optimize_time, leg) && leg.found) {
             total_expanded += leg.nodes_expanded;
             appendLegToRouteResult(grafo_, origin, reach_stops[0], leg, res);
             res.delivery_order.push_back(reach_stops[0].stop_id);
         } else {
             unreach_flag[reach_idx[0]] = true;
         }
-        res.stats.solver_code = SOLVER_ASTAR_BIDIR;
+        res.stats.solver_code = use_cch ? SOLVER_CCH : SOLVER_ASTAR_BIDIR;
     } else if (m >= 2) {
         std::vector<std::vector<double>> dist_mat(m + 1, std::vector<double>(m + 1, INF_COST));
         dist_mat[0][0] = 0.0;
         for (std::size_t j = 0; j < m; ++j) dist_mat[0][j + 1] = c0[reach_idx[j]];
 
-        std::vector<double> ci;
-        std::vector<NodeId> exi;
-        std::vector<EdgeId> eei;
-        for (std::size_t i = 0; i < m; ++i) {
-            dijkstra_accel_.dijkstraOneToMany(
-                grafo_, reach_stops[i], reach_stops, mode_mask, optimize_time, ctx_, ci, exi, eei);
-            total_expanded += ctx_.last_expanded;
-            dist_mat[i + 1][i + 1] = 0.0;
-            for (std::size_t j = 0; j < m; ++j) {
-                if (i != j) dist_mat[i + 1][j + 1] = ci[j];
+        if (use_cch && m <= 20) {
+            for (std::size_t i = 0; i < m; ++i) {
+                dist_mat[i + 1][i + 1] = 0.0;
+                for (std::size_t j = 0; j < m; ++j) {
+                    if (i == j) continue;
+                    PointToPointPath pij;
+                    if (cch_accel_->shortestPathOneToOne(grafo_, reach_stops[i], reach_stops[j], mode_mask, optimize_time, pij) && pij.found) {
+                        dist_mat[i + 1][j + 1] = pij.total_cost;
+                    }
+                    total_expanded += pij.nodes_expanded;
+                }
+            }
+        } else {
+            std::vector<double> ci;
+            std::vector<NodeId> exi;
+            std::vector<EdgeId> eei;
+            for (std::size_t i = 0; i < m; ++i) {
+                dijkstra_accel_.dijkstraOneToMany(
+                    grafo_, reach_stops[i], reach_stops, mode_mask, optimize_time, ctx_, ci, exi, eei);
+                total_expanded += ctx_.last_expanded;
+                dist_mat[i + 1][i + 1] = 0.0;
+                for (std::size_t j = 0; j < m; ++j) {
+                    if (i != j) dist_mat[i + 1][j + 1] = ci[j];
+                }
             }
         }
 
         const TspOutput tsp = TspSolver::solve(dist_mat);
-        res.stats.solver_code = tsp.algorithm_code;
+        if (use_cch) {
+            res.stats.solver_code = (tsp.algorithm_code == SOLVER_ASTAR_SA_2OPT)
+                ? SOLVER_CCH_SA_2OPT
+                : SOLVER_CCH_HELD_KARP;
+        } else {
+            res.stats.solver_code = tsp.algorithm_code;
+        }
 
         for (std::size_t uidx : tsp.unreachable_indices) {
             if (uidx >= 1 && uidx <= m) unreach_flag[reach_idx[uidx - 1]] = true;
@@ -657,7 +700,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
             const std::size_t r_pos = tsp.order[k] - 1;
             const ProjectedStop& nxt = reach_stops[r_pos];
             PointToPointPath leg;
-            if (!accel_->shortestPathOneToOne(grafo_, actual, nxt, mode_mask, optimize_time, leg) || !leg.found) {
+            if (!leg_solver->shortestPathOneToOne(grafo_, actual, nxt, mode_mask, optimize_time, leg) || !leg.found) {
                 for (std::size_t rem = k; rem < tsp.order.size(); ++rem) {
                     unreach_flag[reach_idx[tsp.order[rem] - 1]] = true;
                 }
@@ -678,6 +721,36 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
     res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
     res.stats.nodes_expanded = total_expanded;
     return res;
+}
+
+CchStats RoutingEngine::prepararCch(std::uint8_t mode_mask, bool optimize_time) {
+    cch_accel_->ensureCustomized(grafo_, mode_mask, optimize_time);
+    return cch_accel_->stats();
+}
+
+CchStats RoutingEngine::estadisticasCch() const {
+    return cch_accel_->stats();
+}
+
+MstResult RoutingEngine::calcularMstSector(const MstOptions& opts) const {
+    return MstSolver::solve(grafo_, opts);
+}
+
+EnergyRouteResult RoutingEngine::calcularRutaEnergeticaBellmanFord(const ProjectedStop& origin,
+                                                                   const ProjectedStop& target,
+                                                                   std::uint8_t mode_mask,
+                                                                   const EnergyModelParams& params) const {
+    return BellmanFordEnergySolver::solve(grafo_, origin, target, mode_mask, params);
+}
+
+PavingBudgetResult RoutingEngine::optimizarPresupuestoAsfaltado(double min_lat,
+                                                                 double min_lon,
+                                                                 double max_lat,
+                                                                 double max_lon,
+                                                                 double budget_soles,
+                                                                 std::uint32_t max_projects) const {
+    return MunicipalAnalytics::optimizePavingBudget(
+        grafo_, min_lat, min_lon, max_lat, max_lon, budget_soles, max_projects);
 }
 
 void RoutingEngine::calcularDijkstraLegacy(std::int32_t inicio_ext,
