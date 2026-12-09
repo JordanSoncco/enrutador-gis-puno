@@ -147,8 +147,11 @@ class GrafoVialPuno extends ChangeNotifier {
   final Set<String> _callesBloqueadas = {};
 
   ModoTransporte _modoTransporte = ModoTransporte.auto;
+  bool _modoRepartidor = false;
   int? _origenSeleccionado;
   final List<int> _entregasSeleccionadas = [];
+  final List<int> _entregasCompletadas = [];
+  bool _usarRutaAlternativa = false;
   RutaResultado _rutaResultado = RutaResultado.vacio();
 
   final List<String> _capasCatastroCargadas = [];
@@ -208,9 +211,30 @@ class GrafoVialPuno extends ChangeNotifier {
   Set<String> get callesBloqueadas => _callesBloqueadas;
 
   ModoTransporte get modoTransporte => _modoTransporte;
+  bool get modoRepartidor => _modoRepartidor;
   int? get origenSeleccionado => _origenSeleccionado;
   List<int> get entregasSeleccionadas => _entregasSeleccionadas;
+  List<int> get entregasCompletadas => List.unmodifiable(_entregasCompletadas);
+  bool get usarRutaAlternativa => _usarRutaAlternativa;
   RutaResultado get rutaResultado => _rutaResultado;
+  List<LatLng> get puntosPolilineaActiva =>
+      (_usarRutaAlternativa && _rutaResultado.alternativa != null)
+          ? _rutaResultado.alternativa!.puntosPolilinea
+          : _rutaResultado.puntosPolilinea;
+  double get distanciaActiva =>
+      (_usarRutaAlternativa && _rutaResultado.alternativa != null)
+          ? _rutaResultado.alternativa!.distanciaTotal
+          : _rutaResultado.distanciaTotal;
+  double get duracionActivaSegundos =>
+      (_usarRutaAlternativa && _rutaResultado.alternativa != null)
+          ? _rutaResultado.alternativa!.duracionSegundos
+          : _rutaResultado.duracionSegundos;
+  List<InstruccionVial> get instruccionesActivas =>
+      (_usarRutaAlternativa &&
+              _rutaResultado.alternativa != null &&
+              _rutaResultado.alternativa!.maniobras.isNotEmpty)
+          ? _rutaResultado.alternativa!.maniobras
+          : _rutaResultado.instrucciones;
   List<String> get capasCatastroCargadas => _capasCatastroCargadas;
   List<AccionCatastro> get historialDibujo => _historialDibujo;
 
@@ -857,22 +881,89 @@ class GrafoVialPuno extends ChangeNotifier {
     final entregasSnap = List<int>.from(_entregasSeleccionadas);
     if (origId == null || entregasSnap.isEmpty) return;
 
+    final origStop = _aStopInput(origId);
+    final delStops = entregasSnap.map(_aStopInput).toList();
     final out = await _isolateClient.calcularRutaProyectada(
-      origin: _aStopInput(origId),
-      deliveries: entregasSnap.map(_aStopInput).toList(),
+      origin: origStop,
+      deliveries: delStops,
       modeMask: _modoTransporte.mascaraMotor,
-      optimizeTime: false,
+      optimizeTime: _modoTransporte == ModoTransporte.auto || _modoTransporte == ModoTransporte.moto,
     );
     if (out == null) return; // Respuesta obsoleta descartada por request_id
 
-    final instrucciones = _construirInstruccionesDesdeCamino(out.camino);
+    final rawMan = await _isolateClient.extraerManiobrasUltimaRuta(routeIndex: 0);
+    final List<InstruccionVial> instrucciones;
+    if (rawMan.isNotEmpty) {
+      instrucciones = rawMan
+          .map((m) => InstruccionVial(
+                nombreJiron: m.streetName.isEmpty ? 'Vía Local Puno' : m.streetName,
+                metros: m.distanceM,
+                cuadras: math.max(1, (m.distanceM / 95.0).round()),
+                tipo: TipoManiobra.fromCode(m.type),
+                puntoGiro: m.punto,
+                duracionSegundos: m.durationS,
+                rumboAntes: m.bearingBefore,
+                rumboDespues: m.bearingAfter,
+              ))
+          .toList();
+    } else {
+      instrucciones = _construirInstruccionesDesdeCamino(out.camino);
+    }
+
+    RutaAlternativa? altModel;
+    if (!_modoRepartidor && delStops.length == 1 && out.polilinea.length >= 2) {
+      final altOut = await _isolateClient.calcularRutaAlternativa(
+        origin: origStop,
+        target: delStops.first,
+        modeMask: _modoTransporte.mascaraMotor,
+        optimizeTime: _modoTransporte == ModoTransporte.auto || _modoTransporte == ModoTransporte.moto,
+      );
+      if (altOut.found && altOut.polilinea.length >= 2) {
+        final rawAltMan = await _isolateClient.extraerManiobrasUltimaRuta(routeIndex: 1);
+        final altMan = rawAltMan
+            .map((m) => InstruccionVial(
+                  nombreJiron: m.streetName.isEmpty ? 'Vía Local Puno' : m.streetName,
+                  metros: m.distanceM,
+                  cuadras: math.max(1, (m.distanceM / 95.0).round()),
+                  tipo: TipoManiobra.fromCode(m.type),
+                  puntoGiro: m.punto,
+                  duracionSegundos: m.durationS,
+                  rumboAntes: m.bearingBefore,
+                  rumboDespues: m.bearingAfter,
+                ))
+            .toList();
+        altModel = RutaAlternativa(
+          distanciaTotal: altOut.distanciaTotal,
+          duracionSegundos: altOut.tiempoTotalS,
+          puntosPolilinea: altOut.polilinea,
+          maniobras: altMan,
+        );
+      }
+    }
+
+    Map<int, double> etasMap = const {};
+    if (out.polilinea.length >= 2) {
+      final et = await _isolateClient.calcularEtasModos(origin: origStop, deliveries: delStops);
+      etasMap = <int, double>{
+        ModoTransporte.auto.index: et.autoS,
+        ModoTransporte.moto.index: et.motoS,
+        ModoTransporte.bicicleta.index: et.biciS,
+        ModoTransporte.caminando.index: et.caminandoS,
+      };
+    }
+
+    if (_disposed) return;
+    if (altModel == null) _usarRutaAlternativa = false;
     _rutaResultado = RutaResultado(
       camino: out.camino,
       ordenEntregas: out.ordenEntregas,
       inalcanzables: out.inalcanzables,
       distanciaTotal: out.distanciaTotal,
+      duracionSegundos: out.tiempoTotalS,
       puntosPolilinea: out.polilinea,
       instrucciones: instrucciones,
+      alternativa: altModel,
+      etasPorModoSegundos: etasMap,
       tiempoCalculoMs: out.tiempoCalculoUs / 1000.0,
       solverCode: out.solverCode,
     );
@@ -1209,23 +1300,76 @@ class GrafoVialPuno extends ChangeNotifier {
     return id;
   }
 
+  void fijarModoRepartidor(bool valor) {
+    if (_modoRepartidor == valor) return;
+    _modoRepartidor = valor;
+    _usarRutaAlternativa = false;
+    _entregasCompletadas.clear();
+    if (!valor && _entregasSeleccionadas.length > 1) {
+      final ultimo = _entregasSeleccionadas.last;
+      _entregasSeleccionadas
+        ..clear()
+        ..add(ultimo);
+    }
+    sincronizarMotor();
+  }
+
+  void fijarDestinoUnico(int id) {
+    if (id == _origenSeleccionado) return;
+    obtenerEsquina(id);
+    _entregasCompletadas.clear();
+    _usarRutaAlternativa = false;
+    _entregasSeleccionadas
+      ..clear()
+      ..add(id);
+    sincronizarMotor();
+  }
+
   void agregarEntrega(int id) {
     if (id == _origenSeleccionado) return;
     obtenerEsquina(id);
+    _usarRutaAlternativa = false;
     if (!_entregasSeleccionadas.contains(id)) {
       _entregasSeleccionadas.add(id);
       sincronizarMotor();
     }
   }
 
+  void marcarParadaEntregada(int id) {
+    if (!_entregasSeleccionadas.remove(id)) return;
+    if (!_entregasCompletadas.contains(id)) {
+      _entregasCompletadas.add(id);
+    }
+    _origenSeleccionado = id;
+    _usarRutaAlternativa = false;
+    sincronizarMotor();
+  }
+
+  void seleccionarRutaAlternativa(bool alt) {
+    if (_rutaResultado.alternativa == null) {
+      if (_usarRutaAlternativa) {
+        _usarRutaAlternativa = false;
+        notifyListeners();
+      }
+      return;
+    }
+    if (_usarRutaAlternativa == alt) return;
+    _usarRutaAlternativa = alt;
+    notifyListeners();
+  }
+
   void eliminarEntrega(int id) {
+    _entregasCompletadas.remove(id);
     if (_entregasSeleccionadas.remove(id)) {
+      _usarRutaAlternativa = false;
       sincronizarMotor();
     }
   }
 
   void limpiarRuta() {
     _entregasSeleccionadas.clear();
+    _entregasCompletadas.clear();
+    _usarRutaAlternativa = false;
     sincronizarMotor();
   }
 
@@ -1469,9 +1613,12 @@ class GrafoVialPuno extends ChangeNotifier {
     if (obtenerEsquina(origen) != null) {
       _origenSeleccionado = origen;
     }
+    _entregasCompletadas.clear();
+    _usarRutaAlternativa = false;
     _entregasSeleccionadas
       ..clear()
       ..addAll(entregas.where((id) => obtenerEsquina(id) != null));
+    _modoRepartidor = _entregasSeleccionadas.length > 1;
     sincronizarMotor();
   }
 

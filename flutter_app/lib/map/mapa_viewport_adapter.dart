@@ -6,6 +6,7 @@ import '../core/geo_utils.dart';
 /// Instantánea inmutable de todas las capas GPU a renderizar en el visor cartográfico.
 class MapaCapasSnapshot {
   final Map<String, Object?> rutaGeoJson;
+  final Map<String, Object?> rutaAlternativaGeoJson;
   final Map<String, Object?> marcadoresGeoJson;
   final Map<String, Object?> previewGeoJson;
   final String bloqueosGeoJson;
@@ -21,6 +22,7 @@ class MapaCapasSnapshot {
 
   const MapaCapasSnapshot({
     required this.rutaGeoJson,
+    this.rutaAlternativaGeoJson = const {'type': 'FeatureCollection', 'features': <Object?>[]},
     required this.marcadoresGeoJson,
     required this.previewGeoJson,
     required this.bloqueosGeoJson,

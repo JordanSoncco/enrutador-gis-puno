@@ -190,6 +190,8 @@ class MapStyleBuilder {
     required List<int> ordenEntregas,
     required List<int> inalcanzables,
     required Set<int> esquinasBloqueadas,
+    bool modoRepartidor = false,
+    List<int> entregasCompletadas = const [],
     LatLng? ubicacionGps,
     double? rumboGpsGrados,
     LatLng? anclaNuevaCalle,
@@ -273,33 +275,58 @@ class MapStyleBuilder {
         addPoint(
           pt: orig.posicion,
           kind: 'origin',
-          label: 'O',
+          label: modoRepartidor ? 'O' : '',
           color: const Color(0xFF2E7DF6),
-          radius: 12.0,
+          radius: modoRepartidor ? 11.0 : 9.5,
           nodeId: origenSeleccionado,
         );
       }
     }
 
-    for (int i = 0; i < entregasSeleccionadas.length; i++) {
-      final id = entregasSeleccionadas[i];
-      final esq = esquinas[id];
-      if (esq == null) continue;
-      final ordenVisita = ordenEntregas.indexOf(id);
-      final inalc = inalcanzables.contains(id);
-      final numOrden = ordenVisita >= 0 ? ordenVisita + 1 : i + 1;
-      final esMetaFinal = !inalc &&
-          (ordenEntregas.isNotEmpty
-              ? id == ordenEntregas.last
-              : i == entregasSeleccionadas.length - 1);
-      addPoint(
-        pt: esq.posicion,
-        kind: inalc ? 'unreachable' : 'delivery',
-        label: inalc ? '!' : (esMetaFinal ? 'F' : '$numOrden'),
-        color: inalc ? const Color(0xFFFF1744) : const Color(0xFF059669),
-        radius: 11.5,
-        nodeId: id,
-      );
+    if (modoRepartidor) {
+      for (final idDone in entregasCompletadas) {
+        final esq = esquinas[idDone];
+        if (esq == null) continue;
+        addPoint(
+          pt: esq.posicion,
+          kind: 'delivered',
+          label: '✓',
+          color: const Color(0xFF475569),
+          radius: 9.5,
+          nodeId: idDone,
+        );
+      }
+      for (int i = 0; i < entregasSeleccionadas.length; i++) {
+        final id = entregasSeleccionadas[i];
+        final esq = esquinas[id];
+        if (esq == null) continue;
+        final ordenVisita = ordenEntregas.indexOf(id);
+        final inalc = inalcanzables.contains(id);
+        final numOrden = ordenVisita >= 0 ? ordenVisita + 1 : i + 1;
+        addPoint(
+          pt: esq.posicion,
+          kind: inalc ? 'unreachable' : 'delivery',
+          label: inalc ? '!' : '$numOrden',
+          color: inalc ? const Color(0xFFFF1744) : const Color(0xFF059669),
+          radius: 11.5,
+          nodeId: id,
+        );
+      }
+    } else if (entregasSeleccionadas.isNotEmpty) {
+      // Modo Navegacion Normal A -> B: unicamente destino limpio sin circulos numerados.
+      final idDest = entregasSeleccionadas.last;
+      final dest = esquinas[idDest];
+      if (dest != null) {
+        final inalc = inalcanzables.contains(idDest);
+        addPoint(
+          pt: dest.posicion,
+          kind: inalc ? 'unreachable' : 'destination',
+          label: inalc ? '!' : '',
+          color: inalc ? const Color(0xFFFF1744) : const Color(0xFF10B981),
+          radius: 11.0,
+          nodeId: idDest,
+        );
+      }
     }
 
     return {'type': 'FeatureCollection', 'features': features};

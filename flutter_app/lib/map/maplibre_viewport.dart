@@ -50,6 +50,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcDebugNodes = 'puno_debug_nodes_src';
   static const String _srcCadastre = 'puno_cadastre_src';
   static const String _srcBlocked = 'puno_blocked_src';
+  static const String _srcAltRoute = 'puno_alt_route_src';
   static const String _srcRoute = 'puno_route_src';
   static const String _srcPreview = 'puno_preview_src';
   static const String _srcStops = 'puno_stops_src';
@@ -67,6 +68,8 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrMst = 'mst_layer';
   static const String _lyrPaving = 'paving_layer';
   static const String _lyrEnergy = 'energy_layer';
+  static const String _lyrAltRouteCasing = 'alt_route_casing_layer';
+  static const String _lyrAltRoute = 'alt_route_line_layer';
   static const String _lyrRouteCasing = 'route_casing_layer';
   static const String _lyrRoute = 'route_line_layer';
   static const String _lyrPreview = 'preview_draw_layer';
@@ -136,6 +139,10 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.sources.add(GeoJsonSource.data(
       id: _srcBlocked,
       data: GeoJsonData.text(c.bloqueosGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcAltRoute,
+      data: GeoJsonData.json(c.rutaAlternativaGeoJson),
     ));
     await style.sources.add(GeoJsonSource.data(
       id: _srcRoute,
@@ -255,6 +262,25 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     ));
 
     await style.layers.add(LineStyleLayer(
+      id: _lyrAltRouteCasing,
+      sourceId: _srcAltRoute,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF334155)),
+      opacity: const Literal(0.75),
+      width: const Literal(8.0),
+    ));
+    await style.layers.add(LineStyleLayer(
+      id: _lyrAltRoute,
+      sourceId: _srcAltRoute,
+      cap: const Literal(LineCap.round),
+      join: const Literal(LineJoin.round),
+      color: const Literal(Color(0xFF94A3B8)),
+      opacity: const Literal(0.88),
+      width: const Literal(4.8),
+    ));
+
+    await style.layers.add(LineStyleLayer(
       id: _lyrRouteCasing,
       sourceId: _srcRoute,
       cap: const Literal(LineCap.round),
@@ -332,6 +358,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     if (style == null || !_overlaysInicializados) return;
     try {
       await style.sources.updateGeoJsonData(_srcRoute, GeoJsonData.json(c.rutaGeoJson));
+      await style.sources.updateGeoJsonData(_srcAltRoute, GeoJsonData.json(c.rutaAlternativaGeoJson));
       await style.sources.updateGeoJsonData(_srcStops, GeoJsonData.json(c.marcadoresGeoJson));
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));

@@ -30,6 +30,12 @@ class PanelConductor extends StatefulWidget {
   final VoidCallback? onUsarMiUbicacionComoOrigen;
   final VoidCallback? onAbrirOptimizadorCarga;
   final bool navegacionActiva;
+  final bool modoRepartidor;
+  final ValueChanged<bool>? onModoRepartidorChanged;
+  final List<int> entregasCompletadas;
+  final ValueChanged<int>? onMarcarEntregada;
+  final bool usarRutaAlternativa;
+  final ValueChanged<bool>? onSeleccionarRutaAlternativa;
 
   const PanelConductor({
     super.key,
@@ -50,6 +56,12 @@ class PanelConductor extends StatefulWidget {
     this.onUsarMiUbicacionComoOrigen,
     this.onAbrirOptimizadorCarga,
     this.navegacionActiva = false,
+    this.modoRepartidor = false,
+    this.onModoRepartidorChanged,
+    this.entregasCompletadas = const [],
+    this.onMarcarEntregada,
+    this.usarRutaAlternativa = false,
+    this.onSeleccionarRutaAlternativa,
   });
 
   @override
@@ -98,13 +110,29 @@ class _PanelConductorState extends State<PanelConductor> {
     return ordenadas;
   }
 
+  String _formatearEtaSegs(double segs, double metrosFallback, ModoTransporte modo) {
+    if (segs > 0) {
+      final totalMin = (segs / 60.0).ceil().clamp(1, 999);
+      if (totalMin < 60) return '$totalMin min';
+      final h = totalMin ~/ 60;
+      final m = totalMin % 60;
+      return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
+    }
+    return modo.formatearTiempo(metrosFallback, ruta: widget.rutaResultado);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PaletaOrganic.of(context);
-    final metros = widget.rutaResultado.distanciaTotal;
+    final alt = widget.usarRutaAlternativa ? widget.rutaResultado.alternativa : null;
+    final metros = alt?.distanciaTotal ?? widget.rutaResultado.distanciaTotal;
+    final durSegs = alt?.duracionSegundos ??
+        (widget.rutaResultado.etasPorModoSegundos[widget.modoTransporte.index] ??
+            widget.rutaResultado.duracionSegundos);
     final tieneParadas = widget.entregasSeleccionadas.isNotEmpty;
     final tieneInalcanzables = widget.rutaResultado.tieneInalcanzables;
     final entregasOrdenadas = _entregasOrdenadasTsp();
+    final totalReparto = widget.entregasCompletadas.length + widget.entregasSeleccionadas.length;
 
     final itemsParadas = <int>[
       if (widget.origenSeleccionado != null) widget.origenSeleccionado!,
@@ -152,7 +180,11 @@ class _PanelConductorState extends State<PanelConductor> {
                               const SizedBox(width: 5),
                               Text(
                                 tieneParadas && metros > 0
-                                    ? modo.formatearTiempo(metros)
+                                    ? _formatearEtaSegs(
+                                        widget.rutaResultado.etasPorModoSegundos[modo.index] ?? 0.0,
+                                        metros,
+                                        modo,
+                                      )
                                     : switch (modo) {
                                         ModoTransporte.auto => 'Auto',
                                         ModoTransporte.moto => 'Moto',
@@ -208,10 +240,7 @@ class _PanelConductorState extends State<PanelConductor> {
                   children: [
                     Text(
                       tieneParadas && metros > 0
-                          ? widget.modoTransporte.resumenEtaDistancia(
-                              metros,
-                              ruta: widget.rutaResultado,
-                            )
+                          ? '${_formatearEtaSegs(durSegs, metros, widget.modoTransporte)} • ${ModoTransporte.formatearDistancia(metros)}'
                           : (tieneInalcanzables
                               ? 'Sin paso disponible'
                               : (widget.origenSeleccionado == null
@@ -231,10 +260,14 @@ class _PanelConductorState extends State<PanelConductor> {
                     const SizedBox(height: 2),
                     Text(
                       tieneParadas
-                          ? '${widget.modoTransporte.etiqueta} • ${widget.entregasSeleccionadas.length} ${widget.entregasSeleccionadas.length == 1 ? 'parada' : 'paradas'}'
+                          ? (widget.modoRepartidor
+                              ? '${widget.modoTransporte.etiqueta} • $totalReparto ${totalReparto == 1 ? 'parada' : 'paradas'}'
+                              : '${widget.modoTransporte.etiqueta}${widget.usarRutaAlternativa ? ' • Ruta alternativa' : ''}')
                           : (widget.origenSeleccionado == null
                               ? 'Toca una calle en el mapa para fijar tu punto de partida'
-                              : 'Toca otro punto en el mapa o usa + Agregar parada'),
+                              : (widget.modoRepartidor
+                                  ? 'Agrega varias paradas para optimizar el reparto'
+                                  : 'Toca tu destino en el mapa o busca un lugar')),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -307,7 +340,86 @@ class _PanelConductorState extends State<PanelConductor> {
           ),
         ],
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+
+        // Selector dedicado de Modo Repartidor (Múltiples Paradas)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: widget.modoRepartidor ? p.acentoRuta.withValues(alpha: 0.14) : p.superficie,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: widget.modoRepartidor ? p.acentoRuta : p.divisor,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.local_shipping_outlined,
+                size: 18,
+                color: widget.modoRepartidor ? p.acentoRuta : p.textoSecundario,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Modo Repartidor (Múltiples Paradas)',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: p.textoPrincipal,
+                      ),
+                    ),
+                    Text(
+                      widget.modoRepartidor
+                          ? (totalReparto > 0
+                              ? '${widget.entregasCompletadas.length} de $totalReparto entregadas'
+                              : 'Agrega 2..N paradas respetando vías de un sentido')
+                          : 'Navegación normal de un punto a otro',
+                      style: TextStyle(fontSize: 11, color: p.textoSecundario),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: widget.modoRepartidor,
+                onChanged: widget.onModoRepartidorChanged,
+                activeThumbColor: p.acentoRuta,
+              ),
+            ],
+          ),
+        ),
+
+        if (!widget.modoRepartidor && widget.rutaResultado.alternativa != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _buildChipRutaOpcion(
+                  p: p,
+                  titulo: 'Más rápida (${_formatearEtaSegs(widget.rutaResultado.etasPorModoSegundos[widget.modoTransporte.index] ?? widget.rutaResultado.duracionSegundos, widget.rutaResultado.distanciaTotal, widget.modoTransporte)})',
+                  subtitulo: ModoTransporte.formatearDistancia(widget.rutaResultado.distanciaTotal),
+                  seleccionada: !widget.usarRutaAlternativa,
+                  onTap: () => widget.onSeleccionarRutaAlternativa?.call(false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildChipRutaOpcion(
+                  p: p,
+                  titulo: 'Alternativa (${_formatearEtaSegs(widget.rutaResultado.alternativa!.duracionSegundos, widget.rutaResultado.alternativa!.distanciaTotal, widget.modoTransporte)})',
+                  subtitulo: ModoTransporte.formatearDistancia(widget.rutaResultado.alternativa!.distanciaTotal),
+                  seleccionada: widget.usarRutaAlternativa,
+                  onTap: () => widget.onSeleccionarRutaAlternativa?.call(true),
+                ),
+              ),
+            ],
+          ),
+        ],
+
+        const SizedBox(height: 10),
         Divider(color: p.divisor, height: 1),
         const SizedBox(height: 10),
 
@@ -316,7 +428,7 @@ class _PanelConductorState extends State<PanelConductor> {
           children: [
             Expanded(
               child: Text(
-                'TU RUTA Y PARADAS',
+                widget.modoRepartidor ? 'PARADAS DEL REPARTO' : 'RUTA A → B',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
@@ -363,7 +475,7 @@ class _PanelConductorState extends State<PanelConductor> {
                     Text(
                       widget.modoClic == ModoClicConductor.fijarOrigen
                           ? 'Toque: Cambiar origen'
-                          : 'Toque: + Parada',
+                          : (widget.modoRepartidor ? 'Toque: + Parada' : 'Toque: Destino'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -454,7 +566,20 @@ class _PanelConductorState extends State<PanelConductor> {
                         ),
                       ),
                     ),
-                    // Botón X para quitar fila
+                    // Botón Entregada (solo Modo Repartidor) + X para quitar fila
+                    if (widget.modoRepartidor && !esOrigen && !esInalcanzable && widget.onMarcarEntregada != null)
+                      IconButton(
+                        onPressed: () => widget.onMarcarEntregada!(idNodo),
+                        tooltip: 'Marcar como entregada',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
+                        icon: Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 19,
+                          color: p.acentoRuta,
+                        ),
+                      ),
                     IconButton(
                       onPressed: esOrigen
                           ? () => widget.onModoClicChanged(ModoClicConductor.fijarOrigen)
@@ -512,52 +637,73 @@ class _PanelConductorState extends State<PanelConductor> {
           const SizedBox(height: 6),
         ],
 
-        // Botón + Agregar parada y Optimizador de carga (Mochila C++20)
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: widget.onAbrirAgregarParada,
-                icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
-                label: Text(
-                  '+ Agregar parada',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: p.acentoPrimario,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
+        // Botón + Agregar parada y Optimizador de carga (Mochila C++20) en Modo Repartidor
+        if (widget.modoRepartidor) ...[
+          if (widget.entregasCompletadas.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: widget.entregasCompletadas
+                  .map(
+                    (id) => Chip(
+                      avatar: Icon(Icons.check_circle_rounded, size: 15, color: p.acentoRuta),
+                      label: Text(_nombreNodo(id), style: TextStyle(fontSize: 11, color: p.textoSecundario)),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: p.superficie,
+                      side: BorderSide(color: p.divisor),
+                    ),
+                  )
+                  .toList(),
             ),
-            if (widget.onAbrirOptimizadorCarga != null) ...[
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: widget.onAbrirOptimizadorCarga,
-                icon: Icon(Icons.inventory_2_outlined, size: 17, color: p.acentoRuta),
-                label: Text(
-                  'Carga',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: p.acentoRuta,
+            const SizedBox(height: 6),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: widget.onAbrirAgregarParada,
+                  icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
+                  label: Text(
+                    '+ Agregar parada',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.acentoPrimario,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  side: BorderSide(color: p.acentoRuta.withValues(alpha: 0.6)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
               ),
+              if (widget.onAbrirOptimizadorCarga != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: widget.onAbrirOptimizadorCarga,
+                  icon: Icon(Icons.inventory_2_outlined, size: 17, color: p.acentoRuta),
+                  label: Text(
+                    'Carga',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.acentoRuta,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    side: BorderSide(color: p.acentoRuta.withValues(alpha: 0.6)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
 
         // 4. Indicaciones calle por calle (al pulsar INICIO o si hay instrucciones)
         if (widget.rutaResultado.instrucciones.isNotEmpty) ...[
@@ -649,6 +795,46 @@ class _PanelConductorState extends State<PanelConductor> {
           }),
         ],
       ],
+    );
+  }
+
+  Widget _buildChipRutaOpcion({
+    required PaletaOrganic p,
+    required String titulo,
+    required String subtitulo,
+    required bool seleccionada,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: seleccionada ? p.acentoRuta.withValues(alpha: 0.16) : p.superficie,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: seleccionada ? p.acentoRuta : p.divisor),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              titulo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: seleccionada ? p.acentoRuta : p.textoPrincipal,
+              ),
+            ),
+            Text(
+              subtitulo,
+              style: TextStyle(fontSize: 10.5, color: p.textoSecundario),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

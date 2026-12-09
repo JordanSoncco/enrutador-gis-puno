@@ -23,6 +23,7 @@ import '../../map/maplibre_viewport.dart';
 import '../../models/modo_transporte.dart';
 import '../theme/tema_organic.dart';
 import '../widgets/boton_brujula.dart';
+import '../widgets/globos_eta_ruta.dart';
 import '../widgets/panel_conductor.dart';
 import '../widgets/panel_demostracion.dart';
 import '../widgets/panel_municipal.dart';
@@ -76,6 +77,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   bool _mostrarNodosGrafo = false;
   bool _navegacionActiva = false;
   final ValueNotifier<double> _fraccionHoja = ValueNotifier<double>(0.48);
+  final ValueNotifier<int> _camaraTick = ValueNotifier<int>(0);
 
   EstadoUbicacionGps _estadoGps = EstadoUbicacionGps.inactivo;
   LecturaGps? _lecturaGpsActual;
@@ -117,6 +119,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _grafo.dispose();
     }
     _fraccionHoja.dispose();
+    _camaraTick.dispose();
     _sheetController.dispose();
     super.dispose();
   }
@@ -248,6 +251,26 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         esAlerta: snap.isBlocked,
       );
       return;
+    }
+
+    // Permitir tocar la ruta alternativa gris para seleccionarla directamente
+    if (!_grafo.modoRepartidor && _grafo.rutaResultado.alternativa != null) {
+      final altPts = _grafo.usarRutaAlternativa
+          ? _grafo.rutaResultado.puntosPolilinea
+          : _grafo.rutaResultado.alternativa!.puntosPolilinea;
+      final priPts = _grafo.puntosPolilineaActiva;
+      if (altPts.length >= 2 && priPts.length >= 2) {
+        final dAlt =
+            proyectarPuntoEnPolilinea(latLng, altPts)?.distanciaMetros ??
+                double.infinity;
+        final dPri =
+            proyectarPuntoEnPolilinea(latLng, priPts)?.distanciaMetros ??
+                double.infinity;
+        if (dAlt <= _toleranciaMetros(22.0) && dAlt < dPri) {
+          _grafo.seleccionarRutaAlternativa(!_grafo.usarRutaAlternativa);
+          return;
+        }
+      }
     }
 
     final outcome = await _driverCtrl.manejarToqueMapa(
@@ -489,7 +512,13 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         tolEsquinaM: 12.0,
         tolCalleM: 35.0,
       );
-      if (resId != null) _grafo.agregarEntrega(resId);
+      if (resId != null) {
+        if (_grafo.modoRepartidor) {
+          _grafo.agregarEntrega(resId);
+        } else {
+          _grafo.fijarDestinoUnico(resId);
+        }
+      }
     } else if (accion == 'bloquear_cuadra') {
       final clave = snap.uExt < snap.vExt ? '${snap.uExt}-${snap.vExt}' : '${snap.vExt}-${snap.uExt}';
       _grafo.alternarBloqueoCalle(
@@ -593,7 +622,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         break;
       case AccionBusqueda.agregarParada:
         if (res.esquina != null) {
-          _grafo.agregarEntrega(res.esquina!.id);
+          if (_grafo.modoRepartidor) {
+            _grafo.agregarEntrega(res.esquina!.id);
+          } else {
+            _grafo.fijarDestinoUnico(res.esquina!.id);
+          }
           _moverCamaraSegura(res.esquina!.posicion, 16.5);
           _verificarYMostrarAlertaInalcanzables();
         }
@@ -854,6 +887,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     }
     _boundsVisiblesCache = bounds;
     _zoomActualCache = zoom;
+    _camaraTick.value++;
     if (_mostrarMallaVial || _mostrarNodosGrafo) {
       _debounceCamara?.cancel();
       _debounceCamara = Timer(const Duration(milliseconds: 140), () {
@@ -1138,8 +1172,15 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         ? <LatLng>[_engancheInicioNuevaCalle!.posicion, _cursorMapaLatLng!]
         : null;
 
+    final rutaActiva = _grafo.puntosPolilineaActiva;
+    final altModel = _grafo.rutaResultado.alternativa;
+    final rutaInactiva = (!_grafo.modoRepartidor && altModel != null)
+        ? (_grafo.usarRutaAlternativa ? _grafo.rutaResultado.puntosPolilinea : altModel.puntosPolilinea)
+        : const <LatLng>[];
+
     return MapaCapasSnapshot(
-      rutaGeoJson: MapStyleBuilder.construirRutaGeoJson(_grafo.rutaResultado.puntosPolilinea),
+      rutaGeoJson: MapStyleBuilder.construirRutaGeoJson(rutaActiva),
+      rutaAlternativaGeoJson: MapStyleBuilder.construirRutaGeoJson(rutaInactiva),
       marcadoresGeoJson: MapStyleBuilder.construirMarcadoresGeoJson(
         esquinas: _grafo.esquinas,
         origenSeleccionado: _grafo.origenSeleccionado,
@@ -1147,6 +1188,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         ordenEntregas: _grafo.rutaResultado.ordenEntregas,
         inalcanzables: _grafo.rutaResultado.inalcanzables,
         esquinasBloqueadas: _grafo.esquinasBloqueadas,
+        modoRepartidor: _grafo.modoRepartidor,
+        entregasCompletadas: _grafo.entregasCompletadas,
         ubicacionGps: _lecturaGpsActual?.posicion,
         rumboGpsGrados: _rumboDispositivoGrados ?? _lecturaGpsActual?.rumboGrados,
         anclaNuevaCalle: _engancheInicioNuevaCalle?.posicion,
@@ -1254,6 +1297,20 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                             onHover: _onHoverMapa,
                           ),
                   ),
+
+                  if (!_navegacionActiva &&
+                      _modoOperacion == ModoOperacion.conductor &&
+                      !_grafo.modoRepartidor &&
+                      _viewport != null &&
+                      _grafo.puntosPolilineaActiva.length >= 2)
+                    Positioned.fill(
+                      child: GlobosEtaRuta(
+                        repaintTick: _camaraTick,
+                        projectToScreen: (pt) => _viewport?.toScreenLocation(pt),
+                        viewportSize: Size(constraints.maxWidth, constraints.maxHeight),
+                        globos: _construirGlobosEta(),
+                      ),
+                    ),
 
                   SafeArea(
                     child: Padding(
@@ -1467,6 +1524,19 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                           onUsarMiUbicacionComoOrigen: _usarMiUbicacionComoOrigen,
                                           onAbrirOptimizadorCarga: _abrirOptimizadorCarga,
                                           navegacionActiva: _navegacionActiva,
+                                          modoRepartidor: _grafo.modoRepartidor,
+                                          onModoRepartidorChanged: (v) {
+                                            _grafo.fijarModoRepartidor(v);
+                                          },
+                                          entregasCompletadas: _grafo.entregasCompletadas,
+                                          onMarcarEntregada: (id) {
+                                            _grafo.marcarParadaEntregada(id);
+                                            _mostrarNotificacionMapa('Parada entregada ✓', esAlerta: false);
+                                          },
+                                          usarRutaAlternativa: _grafo.usarRutaAlternativa,
+                                          onSeleccionarRutaAlternativa: (alt) {
+                                            _grafo.seleccionarRutaAlternativa(alt);
+                                          },
                                         )
                                       else
                                         PanelMunicipal(
@@ -1586,6 +1656,31 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         ),
       ),
     );
+  }
+
+  List<GloboEtaData> _construirGlobosEta() {
+    final globos = <GloboEtaData>[];
+    final alt = _grafo.rutaResultado.alternativa;
+    final priPts = _grafo.rutaResultado.puntosPolilinea;
+    if (priPts.length >= 2) {
+      final segsPri = _grafo.rutaResultado.etasPorModoSegundos[_modoTransporte.index] ??
+          _grafo.rutaResultado.duracionSegundos;
+      globos.add(GloboEtaData(
+        texto: GlobosEtaRuta.formatearSegundos(segsPri, _grafo.rutaResultado.distanciaTotal, _modoTransporte),
+        posicion: priPts[priPts.length ~/ 2],
+        esActiva: !_grafo.usarRutaAlternativa,
+        onTap: () => _grafo.seleccionarRutaAlternativa(false),
+      ));
+    }
+    if (alt != null && alt.puntosPolilinea.length >= 2) {
+      globos.add(GloboEtaData(
+        texto: GlobosEtaRuta.formatearSegundos(alt.duracionSegundos, alt.distanciaTotal, _modoTransporte),
+        posicion: alt.puntosPolilinea[alt.puntosPolilinea.length ~/ 2],
+        esActiva: _grafo.usarRutaAlternativa,
+        onTap: () => _grafo.seleccionarRutaAlternativa(true),
+      ));
+    }
+    return globos;
   }
 
   Widget _buildCircularFloatingButton({

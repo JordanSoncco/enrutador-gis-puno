@@ -37,6 +37,11 @@ class DriverController {
       return (accepted: false, feedback: null);
     }
 
+    if (!grafo.modoRepartidor) {
+      grafo.fijarDestinoUnico(idNodo);
+      return (accepted: true, feedback: null);
+    }
+
     if (grafo.entregasSeleccionadas.contains(idNodo)) {
       grafo.eliminarEntrega(idNodo);
     } else {

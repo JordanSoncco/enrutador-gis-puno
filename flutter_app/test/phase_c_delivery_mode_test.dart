@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'package:flutter_app/core/grafo_vial_puno.dart';
+import 'package:flutter_app/features/routing/driver_controller.dart';
+import 'package:flutter_app/map/map_style_builder.dart';
+import 'package:flutter_app/models/esquina_node.dart';
+import 'package:flutter_app/ui/theme/tema_organic.dart';
+import 'package:flutter_app/ui/widgets/panel_conductor.dart';
+
+const String _miniRedC = '''
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "properties": {"id": 1, "nombre": "Inicio"}, "geometry": {"type": "Point", "coordinates": [-70.0220, -15.8400]}},
+    {"type": "Feature", "properties": {"id": 2, "nombre": "Parada A"}, "geometry": {"type": "Point", "coordinates": [-70.0200, -15.8400]}},
+    {"type": "Feature", "properties": {"id": 3, "nombre": "Parada B"}, "geometry": {"type": "Point", "coordinates": [-70.0180, -15.8400]}},
+    {"type": "Feature", "properties": {"origen": 1, "destino": 2, "jiron": "Jr. Uno", "metros": 220.0}, "geometry": {"type": "LineString", "coordinates": [[-70.0220, -15.8400], [-70.0200, -15.8400]]}},
+    {"type": "Feature", "properties": {"origen": 2, "destino": 3, "jiron": "Jr. Dos", "metros": 220.0}, "geometry": {"type": "LineString", "coordinates": [[-70.0200, -15.8400], [-70.0180, -15.8400]]}}
+  ]
+}
+''';
+
+void main() {
+  test('construirMarcadoresGeoJson evita círculos numerados en modo normal y los muestra en Modo Repartidor', () {
+    final esquinas = {
+      1: const EsquinaNode(id: 1, nombre: 'O', posicion: LatLng(-15.840, -70.022)),
+      2: const EsquinaNode(id: 2, nombre: 'A', posicion: LatLng(-15.840, -70.020)),
+      3: const EsquinaNode(id: 3, nombre: 'B', posicion: LatLng(-15.840, -70.018)),
+    };
+
+    final normal = MapStyleBuilder.construirMarcadoresGeoJson(
+      esquinas: esquinas,
+      origenSeleccionado: 1,
+      entregasSeleccionadas: const [2, 3],
+      ordenEntregas: const [2, 3],
+      inalcanzables: const [],
+      esquinasBloqueadas: const {},
+      modoRepartidor: false,
+    );
+    final normFeats = (normal['features'] as List).cast<Map<String, dynamic>>();
+    expect(normFeats.length, 2);
+    expect(normFeats[0]['properties']['label'], '');
+    expect(normFeats[1]['properties']['label'], '');
+    expect(normFeats[1]['properties']['kind'], 'destination');
+
+    final rep = MapStyleBuilder.construirMarcadoresGeoJson(
+      esquinas: esquinas,
+      origenSeleccionado: 1,
+      entregasSeleccionadas: const [3],
+      ordenEntregas: const [3],
+      inalcanzables: const [],
+      esquinasBloqueadas: const {},
+      modoRepartidor: true,
+      entregasCompletadas: const [2],
+    );
+    final repFeats = (rep['features'] as List).cast<Map<String, dynamic>>();
+    expect(repFeats.any((f) => f['properties']['kind'] == 'delivered' && f['properties']['label'] == '✓'), isTrue);
+    expect(repFeats.any((f) => f['properties']['kind'] == 'delivery' && f['properties']['label'] == '1'), isTrue);
+  });
+
+  test('DriverController reemplaza destino en normal y avanza entregas en Modo Repartidor', () async {
+    final grafo = GrafoVialPuno();
+    grafo.parsearGeoJsonEnMemoria(_miniRedC, esCatastro: false);
+    final ctrl = DriverController(grafo);
+
+    grafo.fijarOrigen(1);
+    await ctrl.manejarToqueMapa(
+      const LatLng(-15.8400, -70.0200),
+      modoClic: ModoClicConductor.agregarEntrega,
+      tolEsquinaM: 40.0,
+      tolCalleM: 60.0,
+    );
+    expect(grafo.entregasSeleccionadas, [2]);
+
+    await ctrl.manejarToqueMapa(
+      const LatLng(-15.8400, -70.0180),
+      modoClic: ModoClicConductor.agregarEntrega,
+      tolEsquinaM: 40.0,
+      tolCalleM: 60.0,
+    );
+    // Modo normal reemplaza destino único en vez de acumular
+    expect(grafo.entregasSeleccionadas, [3]);
+
+    // Modo Repartidor acumula múltiples paradas y permite marcar entregada
+    grafo.fijarModoRepartidor(true);
+    grafo.agregarEntrega(2);
+    expect(grafo.entregasSeleccionadas.length, 2);
+
+    final primera = grafo.entregasSeleccionadas.first;
+    grafo.marcarParadaEntregada(primera);
+    expect(grafo.entregasCompletadas, [primera]);
+    expect(grafo.origenSeleccionado, primera);
+    expect(grafo.entregasSeleccionadas.length, 1);
+
+    grafo.dispose();
+  });
+
+  testWidgets('PanelConductor muestra switch Modo Repartidor y botón Entregada', (tester) async {
+    final grafo = GrafoVialPuno();
+    grafo.parsearGeoJsonEnMemoria(_miniRedC, esCatastro: false);
+    grafo.fijarModoRepartidor(true);
+    grafo.cargarPreset(1, [2, 3]);
+
+    int? entregadaId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PaletaOrganic.construirTemaOscuro(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PanelConductor(
+              esquinas: grafo.esquinas,
+              origenSeleccionado: grafo.origenSeleccionado,
+              entregasSeleccionadas: grafo.entregasSeleccionadas,
+              rutaResultado: grafo.rutaResultado,
+              modoTransporte: grafo.modoTransporte,
+              onModoTransporteChanged: (_) {},
+              modoClic: ModoClicConductor.agregarEntrega,
+              onModoClicChanged: (_) {},
+              onEliminarEntrega: (_) {},
+              onLimpiarRuta: () {},
+              onAbrirAgregarParada: () {},
+              onAbrirMenuDemostracion: () {},
+              onCentrarEnNodo: (_) {},
+              onReordenarParadas: (_, _) {},
+              modoRepartidor: true,
+              onModoRepartidorChanged: (_) {},
+              onMarcarEntregada: (id) => entregadaId = id,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Modo Repartidor (Múltiples Paradas)'), findsOneWidget);
+    expect(find.byTooltip('Marcar como entregada'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Marcar como entregada').first);
+    expect(entregadaId, isNotNull);
+
+    grafo.dispose();
+  });
+}
