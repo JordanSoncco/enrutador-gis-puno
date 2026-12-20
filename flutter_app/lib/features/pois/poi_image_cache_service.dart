@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/geo_utils.dart';
+import '../../core/texto_utils.dart';
 import 'poi_model.dart';
 
 class _LugarEmblematicoPuno {
@@ -42,11 +43,19 @@ class PoiImageCacheService {
   };
 
   static const List<_LugarEmblematicoPuno> _catalogoEmblematicos = [
+    // --- Provincia de Puno ---
     _LugarEmblematicoPuno(
       patronNombre: 'plaza de armas',
       categoria: PoiCategoria.plaza,
-      lat: -15.8402,
-      lon: -70.0280,
+      lat: -15.8406,
+      lon: -70.0279,
+      wikipedia: 'es:Plaza de Armas de Puno',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza mayor',
+      categoria: PoiCategoria.plaza,
+      lat: -15.8406,
+      lon: -70.0279,
       wikipedia: 'es:Plaza de Armas de Puno',
     ),
     _LugarEmblematicoPuno(
@@ -54,6 +63,7 @@ class PoiImageCacheService {
       categoria: PoiCategoria.turismo,
       lat: -15.8409,
       lon: -70.0290,
+      wikipedia: 'es:Catedral basílica de San Carlos Borromeo (Puno)',
       wikidata: 'Q2942317',
     ),
     _LugarEmblematicoPuno(
@@ -87,9 +97,9 @@ class PoiImageCacheService {
     ),
     _LugarEmblematicoPuno(
       patronNombre: 'san juan',
-      lat: -15.8373,
-      lon: -70.0277,
-      radioMetros: 400.0,
+      lat: -15.8375,
+      lon: -70.0282,
+      radioMetros: 450.0,
       wikipedia: 'es:Iglesia de San Juan Bautista (Puno)',
     ),
     _LugarEmblematicoPuno(
@@ -118,7 +128,7 @@ class PoiImageCacheService {
       categoria: PoiCategoria.turismo,
       lat: -15.7217,
       lon: -70.1573,
-      radioMetros: 1500.0,
+      radioMetros: 1800.0,
       wikipedia: 'es:Sillustani',
     ),
     _LugarEmblematicoPuno(
@@ -127,26 +137,113 @@ class PoiImageCacheService {
       lon: -70.0285,
       wikipedia: 'es:Museo Carlos Dreyer',
     ),
+    // Chucuito (distrito, prov. Puno), Taquile, Amantaní, Capachica / Llachón
     _LugarEmblematicoPuno(
       patronNombre: 'inca uyu',
-      lat: -15.8935,
-      lon: -69.8888,
+      lat: -15.8922,
+      lon: -69.8886,
       radioMetros: 1200.0,
       wikipedia: 'es:Inca Uyo',
     ),
     _LugarEmblematicoPuno(
-      patronNombre: 'aramu muru',
-      lat: -16.1700,
-      lon: -69.4700,
-      radioMetros: 3500.0,
-      wikipedia: 'es:Portal de Aramu Muru',
+      patronNombre: 'asuncion',
+      categoria: PoiCategoria.turismo,
+      lat: -15.8949,
+      lon: -69.8905,
+      radioMetros: 900.0,
+      wikipedia: 'es:Distrito de Chucuito',
     ),
     _LugarEmblematicoPuno(
-      patronNombre: 'pukara',
-      lat: -15.0480,
-      lon: -70.3710,
-      radioMetros: 2000.0,
-      wikipedia: 'es:Museo Lítico de Pukara',
+      patronNombre: 'plaza principal',
+      categoria: PoiCategoria.plaza,
+      lat: -15.8944,
+      lon: -69.8899,
+      radioMetros: 900.0,
+      wikipedia: 'es:Chucuito',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'chucuito',
+      lat: -15.8945,
+      lon: -69.8898,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Chucuito',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'taquile',
+      lat: -15.7798,
+      lon: -69.6813,
+      radioMetros: 3000.0,
+      wikipedia: 'es:Taquile',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'amantani',
+      lat: -15.6650,
+      lon: -69.7175,
+      radioMetros: 3500.0,
+      wikipedia: 'es:Isla de Amantaní',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'pachamama',
+      categoria: PoiCategoria.turismo,
+      lat: -15.6727,
+      lon: -69.7169,
+      radioMetros: 2500.0,
+      wikipedia: 'es:Isla de Amantaní',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'capachica',
+      lat: -15.6417,
+      lon: -69.8306,
+      radioMetros: 4000.0,
+      wikipedia: 'es:Distrito de Capachica',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'llachon',
+      lat: -15.6540,
+      lon: -69.7800,
+      radioMetros: 3500.0,
+      wikipedia: 'es:Llachón',
+    ),
+
+    // --- Provincia de San Román (Juliaca) ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -15.4932,
+      lon: -70.1356,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Juliaca',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'huaynarroque',
+      lat: -15.5004,
+      lon: -70.1391,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Cerro Huaynarroque',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'cristo blanco',
+      categoria: PoiCategoria.turismo,
+      lat: -15.5018,
+      lon: -70.1394,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Cerro Huaynarroque',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'santa catalina',
+      categoria: PoiCategoria.turismo,
+      lat: -15.4934,
+      lon: -70.1346,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Iglesia de Santa Catalina (Juliaca)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'convento franciscano',
+      categoria: PoiCategoria.turismo,
+      lat: -15.4923,
+      lon: -70.1364,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Convento Franciscano de Santa Bárbara',
     ),
     _LugarEmblematicoPuno(
       patronNombre: 'nestor caceres',
@@ -163,37 +260,350 @@ class PoiImageCacheService {
       radioMetros: 3000.0,
       wikipedia: 'es:Aeropuerto Internacional Inca Manco Cápac',
     ),
+
+    // --- Provincia de Azángaro ---
     _LugarEmblematicoPuno(
-      patronNombre: 'plaza de armas',
-      categoria: PoiCategoria.plaza,
-      lat: -15.4997,
-      lon: -70.1333,
-      radioMetros: 900.0,
-      wikipedia: 'es:Juliaca',
+      patronNombre: 'asuncion',
+      categoria: PoiCategoria.turismo,
+      lat: -14.9091,
+      lon: -70.1949,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Iglesia de Nuestra Señora de la Asunción (Azángaro)',
     ),
     _LugarEmblematicoPuno(
       patronNombre: 'plaza de armas',
       categoria: PoiCategoria.plaza,
-      lat: -15.3638,
-      lon: -70.3665,
-      radioMetros: 900.0,
-      wikipedia: 'es:Lampa (Perú)',
-    ),
-    _LugarEmblematicoPuno(
-      patronNombre: 'plaza de armas',
-      categoria: PoiCategoria.plaza,
-      lat: -14.9090,
-      lon: -70.1965,
-      radioMetros: 900.0,
+      lat: -14.9096,
+      lon: -70.1956,
+      radioMetros: 1000.0,
       wikipedia: 'es:Azángaro',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'vilcapaza',
+      categoria: PoiCategoria.turismo,
+      lat: -14.9095,
+      lon: -70.1954,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Pedro Vilca Apaza',
+    ),
+
+    // --- Provincia de Melgar (Ayaviri) ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'tinajani',
+      lat: -15.0202,
+      lon: -70.5812,
+      radioMetros: 4000.0,
+      wikipedia: 'es:Cañón de Tinajani',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'catedral',
+      categoria: PoiCategoria.turismo,
+      lat: -14.8809,
+      lon: -70.5898,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Catedral de San Francisco de Asís (Ayaviri)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'san francisco',
+      categoria: PoiCategoria.turismo,
+      lat: -14.8809,
+      lon: -70.5898,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Catedral de San Francisco de Asís (Ayaviri)',
     ),
     _LugarEmblematicoPuno(
       patronNombre: 'plaza de armas',
       categoria: PoiCategoria.plaza,
       lat: -14.8819,
       lon: -70.5900,
-      radioMetros: 900.0,
+      radioMetros: 1000.0,
       wikipedia: 'es:Ayaviri',
+    ),
+
+    // --- Provincia de Lampa y Pukara ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'santiago',
+      categoria: PoiCategoria.turismo,
+      lat: -15.3650,
+      lon: -70.3668,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Iglesia de Santiago Apóstol (Lampa)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'piedad',
+      categoria: PoiCategoria.turismo,
+      lat: -15.3651,
+      lon: -70.3670,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de Santiago Apóstol (Lampa)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'catacumbas',
+      categoria: PoiCategoria.turismo,
+      lat: -15.3651,
+      lon: -70.3666,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de Santiago Apóstol (Lampa)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'puente',
+      lat: -15.3620,
+      lon: -70.3665,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Lampa (Perú)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza',
+      categoria: PoiCategoria.plaza,
+      lat: -15.3638,
+      lon: -70.3665,
+      radioMetros: 1000.0,
+      wikipedia: 'es:Lampa (Perú)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'museo',
+      categoria: PoiCategoria.turismo,
+      lat: -15.0425,
+      lon: -70.3686,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Museo Lítico de Pukara',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'pukara',
+      categoria: PoiCategoria.turismo,
+      lat: -15.0440,
+      lon: -70.3710,
+      radioMetros: 3000.0,
+      wikipedia: 'es:Cultura pucará',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'pucara',
+      categoria: PoiCategoria.turismo,
+      lat: -15.0420,
+      lon: -70.3680,
+      radioMetros: 3000.0,
+      wikipedia: 'es:Museo Lítico de Pukara',
+    ),
+
+    // --- Provincia de Chucuito (Juli y Pomata) ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -16.2133,
+      lon: -69.4592,
+      radioMetros: 1000.0,
+      wikipedia: 'es:Juli',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'san pedro',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2127,
+      lon: -69.4605,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de San Pedro Mártir (Juli)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'san juan',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2107,
+      lon: -69.4587,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de San Juan de Letrán (Juli)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'asuncion',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2151,
+      lon: -69.4573,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de Nuestra Señora de la Asunción (Juli)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'santa cruz',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2103,
+      lon: -69.4614,
+      radioMetros: 900.0,
+      wikipedia: 'es:Iglesia de la Santa Cruz de Jerusalén (Juli)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'santiago',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2721,
+      lon: -69.2921,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Iglesia de Santiago Apóstol (Pomata)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'pomata',
+      lat: -16.2650,
+      lon: -69.2970,
+      radioMetros: 3000.0,
+      wikipedia: 'es:Pomata',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'aramu muru',
+      lat: -16.1700,
+      lon: -69.4700,
+      radioMetros: 3500.0,
+      wikipedia: 'es:Portal de Aramu Muru',
+    ),
+
+    // --- Provincia de El Collao (Ilave) ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -16.0868,
+      lon: -69.6386,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Ilave',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'santa barbara',
+      categoria: PoiCategoria.plaza,
+      lat: -16.0870,
+      lon: -69.6364,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Ilave',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'ilave',
+      lat: -16.0868,
+      lon: -69.6386,
+      radioMetros: 2000.0,
+      wikipedia: 'es:Ilave',
+    ),
+
+    // --- Provincia de Yunguyo ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -16.2443,
+      lon: -69.0927,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Yunguyo',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'asuncion',
+      categoria: PoiCategoria.turismo,
+      lat: -16.2434,
+      lon: -69.0922,
+      radioMetros: 1000.0,
+      wikipedia: 'es:Yunguyo',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'kasani',
+      lat: -16.2255,
+      lon: -69.0957,
+      radioMetros: 1800.0,
+      wikipedia: 'es:Yunguyo',
+    ),
+
+    // --- Provincia de Carabaya (Macusani) ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -14.0685,
+      lon: -70.4313,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Macusani',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'san juan',
+      categoria: PoiCategoria.turismo,
+      lat: -14.0683,
+      lon: -70.4311,
+      radioMetros: 1200.0,
+      wikipedia: 'es:Macusani',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'macusani',
+      lat: -14.0685,
+      lon: -70.4313,
+      radioMetros: 3000.0,
+      wikipedia: 'es:Macusani',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'carabaya',
+      lat: -14.0685,
+      lon: -70.4313,
+      radioMetros: 4000.0,
+      wikipedia: 'es:Provincia de Carabaya',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'jaylluwa',
+      lat: -13.8982,
+      lon: -70.6661,
+      radioMetros: 5000.0,
+      wikipedia: 'es:Provincia de Carabaya',
+    ),
+
+    // --- Provincia de Sandia ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -14.3225,
+      lon: -69.4658,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Sandia (Perú)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'sandia',
+      lat: -14.3225,
+      lon: -69.4658,
+      radioMetros: 2500.0,
+      wikipedia: 'es:Sandia (Perú)',
+    ),
+
+    // --- Provincia de Huancané ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'santiago',
+      categoria: PoiCategoria.turismo,
+      lat: -15.2046,
+      lon: -69.7607,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Huancané',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'huancane',
+      lat: -15.2020,
+      lon: -69.7590,
+      radioMetros: 2500.0,
+      wikipedia: 'es:Huancané',
+    ),
+
+    // --- Provincia de Moho ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'san pedro',
+      categoria: PoiCategoria.turismo,
+      lat: -15.3600,
+      lon: -69.4993,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Moho',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'moho',
+      lat: -15.3600,
+      lon: -69.4995,
+      radioMetros: 2000.0,
+      wikipedia: 'es:Moho',
+    ),
+
+    // --- Provincia de San Antonio de Putina ---
+    _LugarEmblematicoPuno(
+      patronNombre: 'plaza de armas',
+      categoria: PoiCategoria.plaza,
+      lat: -14.9141,
+      lon: -69.8685,
+      radioMetros: 1500.0,
+      wikipedia: 'es:Putina (Perú)',
+    ),
+    _LugarEmblematicoPuno(
+      patronNombre: 'putina',
+      lat: -14.9130,
+      lon: -69.8690,
+      radioMetros: 2000.0,
+      wikipedia: 'es:Putina (Perú)',
     ),
   ];
 
@@ -201,6 +611,7 @@ class PoiImageCacheService {
   final Directory? _cacheDirOverride;
   final Map<int, File?> _memoria = {};
   final Set<int> _fallosSesion = {};
+  bool _cacheLegadaPurgada = false;
 
   PoiImageCacheService({
     http.Client? client,
@@ -210,11 +621,11 @@ class PoiImageCacheService {
 
   static _LugarEmblematicoPuno? _buscarEnCatalogoCurado(PoiPlace poi) {
     if (poi.esInspeccionLibre) return null;
-    final norm = poi.name.toLowerCase().trim();
+    final norm = normalizarTexto(poi.name);
     if (norm.isEmpty) return null;
     for (final entry in _catalogoEmblematicos) {
       if (entry.categoria != null && entry.categoria != poi.category) continue;
-      if (!norm.contains(entry.patronNombre)) continue;
+      if (!norm.contains(normalizarTexto(entry.patronNombre))) continue;
       final d = distanciaHaversine(poi.punto, LatLng(entry.lat, entry.lon));
       if (d <= entry.radioMetros) {
         return entry;
@@ -223,7 +634,8 @@ class PoiImageCacheService {
     return null;
   }
 
-  /// Indica de forma síncrona si este POI tiene metadato real o curado para intentar foto.
+  /// Indica de forma síncrona si este POI puede resolver miniatura real (turismo/plazas de toda la región,
+  /// metadato wiki directo o catálogo curado), excluyendo alojamientos sin tag explícito.
   bool puedeTenerFoto(PoiPlace poi) {
     if (poi.esInspeccionLibre) return false;
     final hasFileCommons =
@@ -231,7 +643,16 @@ class PoiImageCacheService {
     if (hasFileCommons || poi.wikipedia.isNotEmpty || poi.wikidata.isNotEmpty) {
       return true;
     }
-    return _buscarEnCatalogoCurado(poi) != null;
+    if (_buscarEnCatalogoCurado(poi) != null) {
+      return true;
+    }
+    if (poi.esAlojamiento) {
+      return false;
+    }
+    if (poi.category == PoiCategoria.turismo || poi.category == PoiCategoria.plaza) {
+      return true;
+    }
+    return false;
   }
 
   File? obtenerEnMemoria(PoiPlace poi) {
@@ -248,7 +669,16 @@ class PoiImageCacheService {
       return _cacheDirOverride;
     }
     final base = await getTemporaryDirectory();
-    final dir = Directory('${base.path}/poi_thumbs');
+    if (!_cacheLegadaPurgada) {
+      _cacheLegadaPurgada = true;
+      try {
+        final legacyDir = Directory('${base.path}/poi_thumbs');
+        if (legacyDir.existsSync()) {
+          legacyDir.deleteSync(recursive: true);
+        }
+      } catch (_) {}
+    }
+    final dir = Directory('${base.path}/poi_thumbs_v2');
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
@@ -326,7 +756,200 @@ class PoiImageCacheService {
       if (url != null) return url;
     }
 
+    if (poi.category == PoiCategoria.turismo || poi.category == PoiCategoria.plaza) {
+      final geoUrl = await _buscarWikipediaGeosearch(poi);
+      if (geoUrl != null) return geoUrl;
+
+      final searchUrl = await _buscarWikipediaTexto(poi);
+      if (searchUrl != null) return searchUrl;
+    }
+
     return null;
+  }
+
+  static const Set<String> _stopwordsWiki = {
+    'de', 'del', 'la', 'las', 'el', 'los', 'en', 'y', 'para', 'con', 'por',
+    'puno', 'peru', 'region', 'san', 'santa', 'santo', 'nuestra', 'senora',
+  };
+
+  static const Set<String> _tokensGenericosTurismo = {
+    'plaza', 'armas', 'mayor', 'principal', 'parque', 'iglesia', 'templo',
+    'capilla', 'catedral', 'mirador', 'museo', 'monumento', 'complejo',
+    'arqueologico', 'turistico', 'cerro', 'puente', 'colonial', 'hotel',
+    'hostal', 'hospedaje', 'casa', 'centro', 'cultural',
+  };
+
+  static List<String> _extraerTokensSignificativos(String texto) {
+    return normalizarTexto(texto)
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((t) => t.length >= 3 && !_stopwordsWiki.contains(t))
+        .toList();
+  }
+
+  static bool _tokensCoinciden(String a, String b) {
+    if (a == b) return true;
+    if (a.length >= 5 && b.length >= 5) {
+      if (a.startsWith(b.substring(0, 5)) || b.startsWith(a.substring(0, 5))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static const Set<String> _nombresGeograficosNoDiscriminativos = {
+    'puno', 'peru', 'bolivia', 'region', 'altiplano', 'titicaca', 'lago',
+    'azangaro', 'juliaca', 'ayaviri', 'lampa', 'ilave', 'juli', 'pomata',
+    'yunguyo', 'macusani', 'sandia', 'huancane', 'moho', 'putina',
+    'chucuito', 'capachica', 'copacabana', 'melgar', 'carabaya', 'collao',
+    'roman', 'distrito', 'provincia', 'departamento', 'ciudad', 'municipalidad',
+  };
+
+  static bool _esTituloGeograficoGenerico(String wikiTitle) {
+    final norm = normalizarTexto(wikiTitle);
+    if (norm.isEmpty) return true;
+    if (norm.startsWith('distrito de ') ||
+        norm.startsWith('provincia de ') ||
+        norm.startsWith('departamento de ') ||
+        norm.startsWith('region ') ||
+        norm.startsWith('lago titicaca') ||
+        norm == 'peru' ||
+        norm == 'bolivia') {
+      return true;
+    }
+    final tokens = _extraerTokensSignificativos(wikiTitle);
+    if (tokens.isEmpty) return true;
+    return tokens.every(_nombresGeograficosNoDiscriminativos.contains);
+  }
+
+  static bool _esTokenDiscriminativo(String token) {
+    return !_tokensGenericosTurismo.contains(token) &&
+        !_nombresGeograficosNoDiscriminativos.contains(token);
+  }
+
+  static int _afinidadTokens(String poiName, String wikiTitle) {
+    final pTokens = _extraerTokensSignificativos(poiName);
+    final wTokens = _extraerTokensSignificativos(wikiTitle);
+    if (pTokens.isEmpty || wTokens.isEmpty) return 0;
+    int score = 0;
+    for (final pt in pTokens) {
+      if (wTokens.any((wt) => _tokensCoinciden(pt, wt))) {
+        if (_esTokenDiscriminativo(pt)) {
+          score += 3;
+        } else if (_tokensGenericosTurismo.contains(pt)) {
+          score += 1;
+        }
+      }
+    }
+    return score;
+  }
+
+  static bool _tieneAltaCoincidenciaTokens(String poiName, String wikiTitle) {
+    if (_esTituloGeograficoGenerico(wikiTitle)) return false;
+    final pTokens = _extraerTokensSignificativos(poiName);
+    final wTokens = _extraerTokensSignificativos(wikiTitle);
+    if (pTokens.isEmpty || wTokens.isEmpty) return false;
+    int matched = 0;
+    int matchedDiscriminativos = 0;
+    for (final pt in pTokens) {
+      if (wTokens.any((wt) => _tokensCoinciden(pt, wt))) {
+        matched++;
+        if (_esTokenDiscriminativo(pt)) {
+          matchedDiscriminativos++;
+        }
+      }
+    }
+    if (matchedDiscriminativos < 1) return false;
+    final recallPoi = matched / pTokens.length;
+    final precisionWiki = matched / wTokens.length;
+    return recallPoi >= 0.50 && precisionWiki >= 0.50;
+  }
+
+  Future<String?> _buscarWikipediaGeosearch(PoiPlace poi) async {
+    try {
+      if (poi.esAlojamiento) return null;
+      final uri = Uri.https('es.wikipedia.org', '/w/api.php', {
+        'action': 'query',
+        'list': 'geosearch',
+        'gsradius': '1500',
+        'gscoord': '${poi.lat}|${poi.lon}',
+        'gslimit': '5',
+        'format': 'json',
+      });
+      final resp = await _client.get(uri, headers: _headers).timeout(_timeoutRed);
+      if (resp.statusCode != 200) return null;
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      final list = (data['query'] as Map<String, dynamic>?)?['geosearch'] as List<dynamic>?;
+      if (list == null || list.isEmpty) return null;
+
+      final candidatos = <({String title, int afinidad, double dist})>[];
+      for (final raw in list) {
+        final item = raw as Map<String, dynamic>;
+        final title = (item['title'] as String?)?.trim() ?? '';
+        final dist = (item['dist'] as num?)?.toDouble() ?? 99999.0;
+        if (title.isEmpty || _esTituloGeograficoGenerico(title)) continue;
+        final af = _afinidadTokens(poi.name, title);
+        if (af >= 3 && dist <= 1500.0) {
+          candidatos.add((title: title, afinidad: af, dist: dist));
+        }
+      }
+      if (candidatos.isEmpty) return null;
+
+      candidatos.sort((a, b) {
+        final afCmp = b.afinidad.compareTo(a.afinidad);
+        if (afCmp != 0) return afCmp;
+        return a.dist.compareTo(b.dist);
+      });
+
+      final limite = candidatos.length < 2 ? candidatos.length : 2;
+      for (int i = 0; i < limite; i++) {
+        final url = await _consultarWikipediaSummary(
+          'es:${candidatos[i].title}',
+          puntoEsperado: poi.punto,
+          maxDistanciaMetros: 2500.0,
+        );
+        if (url != null) return url;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _buscarWikipediaTexto(PoiPlace poi) async {
+    try {
+      if (poi.category != PoiCategoria.turismo || poi.esAlojamiento) {
+        return null;
+      }
+      final pTokens = _extraerTokensSignificativos(poi.name);
+      final tieneDiscriminativo = pTokens.any(_esTokenDiscriminativo);
+      if (!tieneDiscriminativo) return null;
+
+      final uri = Uri.https('es.wikipedia.org', '/w/api.php', {
+        'action': 'query',
+        'list': 'search',
+        'srsearch': '${poi.name} Puno',
+        'srlimit': '3',
+        'format': 'json',
+      });
+      final resp = await _client.get(uri, headers: _headers).timeout(_timeoutRed);
+      if (resp.statusCode != 200) return null;
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      final list = (data['query'] as Map<String, dynamic>?)?['search'] as List<dynamic>?;
+      if (list == null || list.isEmpty) return null;
+
+      final primero = list.first as Map<String, dynamic>;
+      final title = (primero['title'] as String?)?.trim() ?? '';
+      if (title.isEmpty || !_tieneAltaCoincidenciaTokens(poi.name, title)) {
+        return null;
+      }
+      return await _consultarWikipediaSummary(
+        'es:$title',
+        puntoEsperado: poi.punto,
+        maxDistanciaMetros: 3000.0,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String?> _consultarCommonsThumb(String fileTitle) async {
@@ -353,7 +976,11 @@ class PoiImageCacheService {
     return null;
   }
 
-  Future<String?> _consultarWikipediaSummary(String wikiTag) async {
+  Future<String?> _consultarWikipediaSummary(
+    String wikiTag, {
+    LatLng? puntoEsperado,
+    double? maxDistanciaMetros,
+  }) async {
     var lang = 'es';
     var title = wikiTag.trim();
     final idx = title.indexOf(':');
@@ -367,6 +994,16 @@ class PoiImageCacheService {
     final resp = await _client.get(uri, headers: _headers).timeout(_timeoutRed);
     if (resp.statusCode != 200) return null;
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    if (puntoEsperado != null && maxDistanciaMetros != null) {
+      final coords = data['coordinates'] as Map<String, dynamic>?;
+      final lat = (coords?['lat'] as num?)?.toDouble();
+      final lon = (coords?['lon'] as num?)?.toDouble();
+      if (lat != null && lon != null) {
+        if (distanciaHaversine(puntoEsperado, LatLng(lat, lon)) > maxDistanciaMetros) {
+          return null;
+        }
+      }
+    }
     final thumb = data['thumbnail'] as Map<String, dynamic>?;
     return thumb?['source'] as String?;
   }

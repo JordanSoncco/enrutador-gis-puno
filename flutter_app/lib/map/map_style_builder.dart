@@ -208,6 +208,8 @@ class MapStyleBuilder {
     required Set<int> esquinasBloqueadas,
     bool modoRepartidor = false,
     List<int> entregasCompletadas = const [],
+    bool enRutaRegresoOrigen = false,
+    int? origenInicialReparto,
     LatLng? ubicacionGps,
     double? rumboGpsGrados,
     LatLng? anclaNuevaCalle,
@@ -291,7 +293,7 @@ class MapStyleBuilder {
         addPoint(
           pt: orig.posicion,
           kind: 'origin',
-          label: modoRepartidor ? 'O' : '',
+          label: modoRepartidor ? (enRutaRegresoOrigen ? '✓' : 'O') : '',
           color: const Color(0xFF2E7DF6),
           radius: modoRepartidor ? 11.0 : 9.5,
           nodeId: origenSeleccionado,
@@ -300,7 +302,23 @@ class MapStyleBuilder {
     }
 
     if (modoRepartidor) {
+      if (!enRutaRegresoOrigen &&
+          origenInicialReparto != null &&
+          origenInicialReparto != origenSeleccionado) {
+        final baseOrig = esquinas[origenInicialReparto];
+        if (baseOrig != null) {
+          addPoint(
+            pt: baseOrig.posicion,
+            kind: 'return_origin',
+            label: 'O',
+            color: const Color(0xFFF59E0B),
+            radius: 10.5,
+            nodeId: origenInicialReparto,
+          );
+        }
+      }
       for (final idDone in entregasCompletadas) {
+        if (enRutaRegresoOrigen && idDone == origenSeleccionado) continue;
         final esq = esquinas[idDone];
         if (esq == null) continue;
         addPoint(
@@ -318,6 +336,19 @@ class MapStyleBuilder {
         if (esq == null) continue;
         final ordenVisita = ordenEntregas.indexOf(id);
         final inalc = inalcanzables.contains(id);
+        final esRetornoBase =
+            enRutaRegresoOrigen && (origenInicialReparto == null || id == origenInicialReparto);
+        if (esRetornoBase) {
+          addPoint(
+            pt: esq.posicion,
+            kind: inalc ? 'unreachable' : 'return_origin',
+            label: inalc ? '!' : 'O',
+            color: inalc ? const Color(0xFFFF1744) : const Color(0xFFF59E0B),
+            radius: 13.0,
+            nodeId: id,
+          );
+          continue;
+        }
         final numOrden = ordenVisita >= 0 ? ordenVisita + 1 : i + 1;
         addPoint(
           pt: esq.posicion,

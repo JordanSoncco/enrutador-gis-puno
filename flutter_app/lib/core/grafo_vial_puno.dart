@@ -126,10 +126,6 @@ class GrafoVialPuno extends ChangeNotifier {
   String _mallaDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _nodosDebugGeoJson = '{"type":"FeatureCollection","features":[]}';
   String _onewayGeoJson = '{"type":"FeatureCollection","features":[]}';
-  String _mstGeoJson = '{"type":"FeatureCollection","features":[]}';
-  String _asfaltadoGeoJson = '{"type":"FeatureCollection","features":[]}';
-  String _energiaGeoJson = '{"type":"FeatureCollection","features":[]}';
-  CchStatsOutput _cchStats = CchStatsOutput.empty;
   List<SearchHit> _jironesIniciales = const [];
   List<SearchHit> _poisIniciales = const [];
 
@@ -150,6 +146,8 @@ class GrafoVialPuno extends ChangeNotifier {
   ModoTransporte _modoTransporte = ModoTransporte.auto;
   bool _modoRepartidor = false;
   int? _origenSeleccionado;
+  int? _origenInicialReparto;
+  bool _enRutaRegresoOrigen = false;
   final List<int> _entregasSeleccionadas = [];
   final List<int> _entregasCompletadas = [];
   bool _usarRutaAlternativa = false;
@@ -163,7 +161,7 @@ class GrafoVialPuno extends ChangeNotifier {
   int _contadorCallesNuevas = 1;
   bool _cargandoRed = true;
   int _nodosEvaluadosUltimaRuta = 0;
-  int _algoritmoRuteo = 0; // 0=Auto Fase 3, 1=Legacy Dijkstra+Voraz, 2=A*+Voraz, 3=CCH Fase 4
+  int _algoritmoRuteo = 0; // 0=Dijkstra Min-Heap + SA 2-opt (U.II), 1=Dijkstra Min-Heap + TSP Voraz (U.I)
   bool _motorInicializado = false;
   Set<int> _virtualesSincronizados = {};
   bool _persistenciaHabilitada = false;
@@ -184,14 +182,6 @@ class GrafoVialPuno extends ChangeNotifier {
   String get mallaDebugGeoJson => _mallaDebugGeoJson;
   String get nodosDebugGeoJson => _nodosDebugGeoJson;
   String get onewayGeoJson => _onewayGeoJson;
-  String get mstGeoJson => _mstGeoJson;
-  String get asfaltadoGeoJson => _asfaltadoGeoJson;
-  String get energiaGeoJson => _energiaGeoJson;
-  CchStatsOutput get cchStats => _cchStats;
-  bool get tieneOverlaysIngenieria =>
-      _mstGeoJson.contains('"Feature"') ||
-      _asfaltadoGeoJson.contains('"Feature"') ||
-      _energiaGeoJson.contains('"Feature"');
   List<SearchHit> get jironesIniciales => _jironesIniciales;
   List<SearchHit> get poisIniciales => _poisIniciales;
   Map<int, EsquinaNode> get esquinas => _esquinas;
@@ -215,6 +205,8 @@ class GrafoVialPuno extends ChangeNotifier {
   ModoTransporte get modoTransporte => _modoTransporte;
   bool get modoRepartidor => _modoRepartidor;
   int? get origenSeleccionado => _origenSeleccionado;
+  int? get origenInicialReparto => _origenInicialReparto;
+  bool get enRutaRegresoOrigen => _enRutaRegresoOrigen;
   List<int> get entregasSeleccionadas => _entregasSeleccionadas;
   List<int> get entregasCompletadas => List.unmodifiable(_entregasCompletadas);
   bool get usarRutaAlternativa => _usarRutaAlternativa;
@@ -499,8 +491,9 @@ class GrafoVialPuno extends ChangeNotifier {
 
       int u = origen.toInt();
       int v = destino.toInt();
-      final jiron =
-          (props['jiron'] ?? props['nombre_jiron'] ?? props['name'] ?? 'Vía Local Puno').toString();
+      final jiron = sanitizarNombreVia(
+        (props['jiron'] ?? props['nombre_jiron'] ?? props['name'])?.toString(),
+      );
       final flagCatastro = esCatastro || (props['catastro'] == 1 || props['catastro'] == true);
 
       final owRaw = props['oneway']?.toString().trim().toLowerCase() ?? '';
@@ -603,7 +596,12 @@ class GrafoVialPuno extends ChangeNotifier {
       ?_origenSeleccionado,
       ..._entregasSeleccionadas,
     };
-    _esquinas.removeWhere((id, n) => n.esVirtual && !nodosActivos.contains(id));
+    final nodosConservar = <int>{
+      ...nodosActivos,
+      ?_origenInicialReparto,
+      ..._entregasCompletadas,
+    };
+    _esquinas.removeWhere((id, n) => n.esVirtual && !nodosConservar.contains(id));
 
     for (final id in nodosActivos) {
       obtenerEsquina(id);
@@ -637,7 +635,12 @@ class GrafoVialPuno extends ChangeNotifier {
       ?_origenSeleccionado,
       ..._entregasSeleccionadas,
     };
-    _esquinas.removeWhere((id, n) => n.esVirtual && !nodosActivos.contains(id));
+    final nodosConservar = <int>{
+      ...nodosActivos,
+      ?_origenInicialReparto,
+      ..._entregasCompletadas,
+    };
+    _esquinas.removeWhere((id, n) => n.esVirtual && !nodosConservar.contains(id));
 
     // Modo GeoJSON clásico (pruebas unitarias y archivos GeoJSON sintéticos)
     _bindings.reiniciarMotor();
@@ -915,7 +918,7 @@ class GrafoVialPuno extends ChangeNotifier {
     if (rawMan.isNotEmpty) {
       instrucciones = rawMan
           .map((m) => InstruccionVial(
-                nombreJiron: m.streetName.isEmpty ? 'Vía Local Puno' : m.streetName,
+                nombreJiron: sanitizarNombreVia(m.streetName),
                 metros: m.distanceM,
                 cuadras: math.max(1, (m.distanceM / 95.0).round()),
                 tipo: TipoManiobra.fromCode(m.type),
@@ -941,7 +944,7 @@ class GrafoVialPuno extends ChangeNotifier {
         final rawAltMan = await _isolateClient.extraerManiobrasUltimaRuta(routeIndex: 1);
         final altMan = rawAltMan
             .map((m) => InstruccionVial(
-                  nombreJiron: m.streetName.isEmpty ? 'Vía Local Puno' : m.streetName,
+                  nombreJiron: sanitizarNombreVia(m.streetName),
                   metros: m.distanceM,
                   cuadras: math.max(1, (m.distanceM / 95.0).round()),
                   tipo: TipoManiobra.fromCode(m.type),
@@ -1006,7 +1009,7 @@ class GrafoVialPuno extends ChangeNotifier {
 
     for (int i = 0; i + 1 < camino.length; i++) {
       final calle = resolverCalleEntre(camino[i], camino[i + 1]);
-      final nombre = calle?.nombreJiron ?? 'Vía Local Puno';
+      final nombre = sanitizarNombreVia(calle?.nombreJiron);
       final dist = calle?.metros ?? 0.0;
       final clase = calle?.clase ?? 6;
       if (jironActual == null) {
@@ -1299,6 +1302,10 @@ class GrafoVialPuno extends ChangeNotifier {
   void fijarOrigen(int id) {
     obtenerEsquina(id);
     _origenSeleccionado = id;
+    _enRutaRegresoOrigen = false;
+    if (_modoRepartidor && _entregasCompletadas.isEmpty) {
+      _origenInicialReparto = id;
+    }
     _entregasSeleccionadas.remove(id);
     sincronizarMotor();
   }
@@ -1323,12 +1330,18 @@ class GrafoVialPuno extends ChangeNotifier {
     if (_modoRepartidor == valor) return;
     _modoRepartidor = valor;
     _usarRutaAlternativa = false;
+    _enRutaRegresoOrigen = false;
     _entregasCompletadas.clear();
-    if (!valor && _entregasSeleccionadas.length > 1) {
-      final ultimo = _entregasSeleccionadas.last;
-      _entregasSeleccionadas
-        ..clear()
-        ..add(ultimo);
+    if (valor) {
+      _origenInicialReparto = _origenSeleccionado;
+    } else {
+      _origenInicialReparto = null;
+      if (_entregasSeleccionadas.length > 1) {
+        final ultimo = _entregasSeleccionadas.last;
+        _entregasSeleccionadas
+          ..clear()
+          ..add(ultimo);
+      }
     }
     sincronizarMotor();
   }
@@ -1337,6 +1350,8 @@ class GrafoVialPuno extends ChangeNotifier {
     if (id == _origenSeleccionado) return;
     obtenerEsquina(id);
     _entregasCompletadas.clear();
+    _origenInicialReparto = null;
+    _enRutaRegresoOrigen = false;
     _usarRutaAlternativa = false;
     _entregasSeleccionadas
       ..clear()
@@ -1348,6 +1363,19 @@ class GrafoVialPuno extends ChangeNotifier {
     if (id == _origenSeleccionado) return;
     obtenerEsquina(id);
     _usarRutaAlternativa = false;
+    if (_modoRepartidor) {
+      if (_enRutaRegresoOrigen) {
+        _enRutaRegresoOrigen = false;
+        if (_origenInicialReparto != null) {
+          _entregasSeleccionadas.remove(_origenInicialReparto);
+        }
+      }
+      if (_origenInicialReparto == null &&
+          _origenSeleccionado != null &&
+          _entregasCompletadas.isEmpty) {
+        _origenInicialReparto = _origenSeleccionado;
+      }
+    }
     if (!_entregasSeleccionadas.contains(id)) {
       _entregasSeleccionadas.add(id);
       sincronizarMotor();
@@ -1356,12 +1384,44 @@ class GrafoVialPuno extends ChangeNotifier {
 
   void marcarParadaEntregada(int id) {
     if (!_entregasSeleccionadas.remove(id)) return;
+    if (_enRutaRegresoOrigen) {
+      _enRutaRegresoOrigen = false;
+      _origenSeleccionado = id;
+      _usarRutaAlternativa = false;
+      sincronizarMotor();
+      return;
+    }
+    if (_modoRepartidor && _origenInicialReparto == null && _origenSeleccionado != null) {
+      _origenInicialReparto = _origenSeleccionado;
+    }
     if (!_entregasCompletadas.contains(id)) {
       _entregasCompletadas.add(id);
     }
     _origenSeleccionado = id;
     _usarRutaAlternativa = false;
     sincronizarMotor();
+  }
+
+  /// Al entregar la última parada del reparto, traza con Dijkstra Min-Heap la ruta más corta
+  /// desde la última parada entregada (`_origenSeleccionado`) de regreso a `_origenInicialReparto`.
+  bool activarRutaRegresoAlOrigen() {
+    if (!_modoRepartidor) return false;
+    if (_entregasSeleccionadas.isNotEmpty) return false;
+    final origenRetorno = _origenInicialReparto;
+    final origenActual = _origenSeleccionado;
+    if (origenRetorno == null || origenActual == null || origenRetorno == origenActual) {
+      return false;
+    }
+    if (!_usarIsolate && obtenerEsquina(origenRetorno) == null) {
+      return false;
+    }
+    _enRutaRegresoOrigen = true;
+    _usarRutaAlternativa = false;
+    _entregasSeleccionadas
+      ..clear()
+      ..add(origenRetorno);
+    sincronizarMotor();
+    return true;
   }
 
   void seleccionarRutaAlternativa(bool alt) {
@@ -1379,6 +1439,9 @@ class GrafoVialPuno extends ChangeNotifier {
 
   void eliminarEntrega(int id) {
     _entregasCompletadas.remove(id);
+    if (_enRutaRegresoOrigen && id == _origenInicialReparto) {
+      _enRutaRegresoOrigen = false;
+    }
     if (_entregasSeleccionadas.remove(id)) {
       _usarRutaAlternativa = false;
       sincronizarMotor();
@@ -1388,220 +1451,20 @@ class GrafoVialPuno extends ChangeNotifier {
   void limpiarRuta() {
     _entregasSeleccionadas.clear();
     _entregasCompletadas.clear();
+    _origenInicialReparto = null;
+    _enRutaRegresoOrigen = false;
     _usarRutaAlternativa = false;
     sincronizarMotor();
   }
 
   Future<void> fijarAlgoritmoRuteo(int mode) async {
-    final safeMode = mode.clamp(0, 3);
+    final safeMode = mode.clamp(0, 1);
     if (_algoritmoRuteo == safeMode) return;
     _algoritmoRuteo = safeMode;
     if (_usarIsolate && _isolateClient.estaIniciado) {
       await _isolateClient.fijarAlgoritmoRuteo(safeMode);
-      if (safeMode == 3) {
-        unawaited(prepararCchAsync());
-      }
     }
     recalcularRuta();
-  }
-
-  Future<CchStatsOutput> prepararCchAsync() async {
-    if (!_usarIsolate || !_isolateClient.estaIniciado) {
-      return _cchStats;
-    }
-    final stats = await _isolateClient.prepararCch(
-      modeMask: _modoTransporte.mascaraMotor,
-      optimizeTime: false,
-    );
-    if (_disposed) return stats;
-    _cchStats = stats;
-    notifyListeners();
-    return stats;
-  }
-
-  void limpiarOverlaysIngenieria() {
-    const vacio = '{"type":"FeatureCollection","features":[]}';
-    if (_mstGeoJson == vacio && _asfaltadoGeoJson == vacio && _energiaGeoJson == vacio) return;
-    _mstGeoJson = vacio;
-    _asfaltadoGeoJson = vacio;
-    _energiaGeoJson = vacio;
-    notifyListeners();
-  }
-
-  Future<MstSectorOutput?> calcularMstSectorAsync(
-    GeoBounds bounds, {
-    bool usePrim = false,
-    double costPerM = 180.0,
-  }) async {
-    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
-    final res = await _isolateClient.calcularMstSector(
-      minLat: bounds.south,
-      minLon: bounds.west,
-      maxLat: bounds.north,
-      maxLon: bounds.east,
-      usePrim: usePrim,
-      costPerM: costPerM,
-    );
-    if (_disposed) return res;
-    if (res.geoJson.isNotEmpty) _mstGeoJson = res.geoJson;
-    notifyListeners();
-    return res;
-  }
-
-  Future<EnergyRouteOutput?> calcularRutaEnergeticaAsync({
-    LatLng? origen,
-    LatLng? destino,
-    double massKg = 1600.0,
-    double regenEfficiency = 0.65,
-    bool useSpfa = true,
-  }) async {
-    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
-
-    StopProjectionInput? origStop;
-    StopProjectionInput? destStop;
-
-    if (origen != null && destino != null) {
-      final s1 = await _isolateClient.mapMatch(
-        lat: origen.latitude,
-        lon: origen.longitude,
-        maxMeters: 500.0,
-        modeMask: _modoTransporte.mascaraMotor,
-      );
-      final s2 = await _isolateClient.mapMatch(
-        lat: destino.latitude,
-        lon: destino.longitude,
-        maxMeters: 500.0,
-        modeMask: _modoTransporte.mascaraMotor,
-      );
-      if (s1.found && s2.found) {
-        origStop = StopProjectionInput(
-          stopId: 1,
-          edgeId: s1.edgeId,
-          fractionT: s1.fractionT,
-          lat: s1.punto.latitude,
-          lon: s1.punto.longitude,
-        );
-        destStop = StopProjectionInput(
-          stopId: 2,
-          edgeId: s2.edgeId,
-          fractionT: s2.fractionT,
-          lat: s2.punto.latitude,
-          lon: s2.punto.longitude,
-        );
-      }
-    } else if (_origenSeleccionado != null && _entregasSeleccionadas.isNotEmpty) {
-      origStop = _aStopInput(_origenSeleccionado!);
-      destStop = _aStopInput(_entregasSeleccionadas.first);
-    } else {
-      final s1 = await _isolateClient.mapMatch(
-        lat: -15.8140,
-        lon: -70.0420,
-        maxMeters: 500.0,
-        modeMask: _modoTransporte.mascaraMotor,
-      );
-      final s2 = await _isolateClient.mapMatch(
-        lat: -15.8400,
-        lon: -70.0190,
-        maxMeters: 500.0,
-        modeMask: _modoTransporte.mascaraMotor,
-      );
-      if (s1.found && s2.found) {
-        origStop = StopProjectionInput(
-          stopId: 1,
-          edgeId: s1.edgeId,
-          fractionT: s1.fractionT,
-          lat: s1.punto.latitude,
-          lon: s1.punto.longitude,
-        );
-        destStop = StopProjectionInput(
-          stopId: 2,
-          edgeId: s2.edgeId,
-          fractionT: s2.fractionT,
-          lat: s2.punto.latitude,
-          lon: s2.punto.longitude,
-        );
-      }
-    }
-
-    if (origStop == null || destStop == null) return null;
-
-    final res = await _isolateClient.calcularRutaEnergetica(
-      origin: origStop,
-      target: destStop,
-      modeMask: _modoTransporte.mascaraMotor,
-      massKg: massKg,
-      regenEfficiency: regenEfficiency,
-      useSpfa: useSpfa,
-    );
-    if (_disposed) return res;
-
-    if (res.found && res.polilinea.length >= 2) {
-      _energiaGeoJson = jsonEncode({
-        'type': 'FeatureCollection',
-        'features': [
-          {
-            'type': 'Feature',
-            'properties': {
-              'kind': 'energy_route',
-              'wh': res.totalEnergyWh,
-              'regen_wh': res.regenRecoveredWh,
-            },
-            'geometry': {
-              'type': 'LineString',
-              'coordinates': [
-                for (final p in res.polilinea) [p.longitude, p.latitude],
-              ],
-            },
-          },
-        ],
-      });
-    } else {
-      _energiaGeoJson = '{"type":"FeatureCollection","features":[]}';
-    }
-    notifyListeners();
-    return res;
-  }
-
-  Future<PavingBudgetOutput?> optimizarAsfaltadoSectorAsync(
-    GeoBounds bounds, {
-    required double budgetSoles,
-    int maxProjects = 60,
-  }) async {
-    if (!_usarIsolate || !_isolateClient.estaIniciado) return null;
-    final res = await _isolateClient.optimizarAsfaltadoSector(
-      minLat: bounds.south,
-      minLon: bounds.west,
-      maxLat: bounds.north,
-      maxLon: bounds.east,
-      budgetSoles: budgetSoles,
-      maxProjects: maxProjects,
-    );
-    if (_disposed) return res;
-    if (res.geoJson.isNotEmpty) _asfaltadoGeoJson = res.geoJson;
-    notifyListeners();
-    return res;
-  }
-
-  Future<KnapsackOutput> optimizarCargaMochila({
-    required List<CargoItemInput> items,
-    required double capacityKg,
-    required bool fractional,
-  }) async {
-    if (_usarIsolate && _isolateClient.estaIniciado) {
-      return _isolateClient.optimizarCargaMochila(
-        items: items,
-        capacityKg: capacityKg,
-        fractional: fractional,
-      );
-    }
-    return KnapsackOutput(
-      fractional: fractional,
-      totalWeightKg: 0.0,
-      totalValue: 0.0,
-      computeTimeUs: 0.0,
-      algorithmCode: fractional ? 2 : 1,
-      selected: const [],
-    );
   }
 
   void aplicarEntregasSeleccionadas(List<int> idsMantener) {
@@ -1633,11 +1496,13 @@ class GrafoVialPuno extends ChangeNotifier {
       _origenSeleccionado = origen;
     }
     _entregasCompletadas.clear();
+    _enRutaRegresoOrigen = false;
     _usarRutaAlternativa = false;
     _entregasSeleccionadas
       ..clear()
       ..addAll(entregas.where((id) => obtenerEsquina(id) != null));
     _modoRepartidor = _entregasSeleccionadas.length > 1;
+    _origenInicialReparto = _modoRepartidor ? _origenSeleccionado : null;
     sincronizarMotor();
   }
 
@@ -1668,6 +1533,9 @@ class GrafoVialPuno extends ChangeNotifier {
       esPoi: true,
     );
     _origenSeleccionado = origId;
+    _entregasCompletadas.clear();
+    _enRutaRegresoOrigen = false;
+    _origenInicialReparto = _modoRepartidor ? _origenSeleccionado : null;
 
     _entregasSeleccionadas.clear();
     for (final item in entregasCoords) {
@@ -1758,6 +1626,10 @@ class GrafoVialPuno extends ChangeNotifier {
 
     final cambioOrigen = listaCompleta.first != _origenSeleccionado;
     _origenSeleccionado = listaCompleta.first;
+    _enRutaRegresoOrigen = false;
+    if (cambioOrigen && _modoRepartidor && _entregasCompletadas.isEmpty) {
+      _origenInicialReparto = _origenSeleccionado;
+    }
     _entregasSeleccionadas
       ..clear()
       ..addAll(listaCompleta.skip(1));
@@ -1874,18 +1746,70 @@ class GrafoVialPuno extends ChangeNotifier {
     return res.found ? res : null;
   }
 
+  static const String nombreViaFallback = 'Vía local';
+
+  static final RegExp _reViaLocalGenerica = RegExp(
+    r'^V[ií]a\s+Local(\s+Puno)?$',
+    caseSensitive: false,
+  );
+
+  /// Sanitiza nombres genéricos de vías provenientes del grafo o motor nativo C++.
+  static String sanitizarNombreVia(String? raw) {
+    final limpio = raw?.trim() ?? '';
+    if (limpio.isEmpty || _reViaLocalGenerica.hasMatch(limpio)) {
+      return nombreViaFallback;
+    }
+    return limpio;
+  }
+
+  static final RegExp _reNombreTecnicoNodo = RegExp(
+    r'^(Esquina\s+\d+|Intersecci[oó]n\s*#\d+|V[ií]a\s+Local(\s+Puno)?)$',
+    caseSensitive: false,
+  );
+
+  static bool esNombreTecnicoNodo(String? nombre) {
+    if (nombre == null) return true;
+    final limpio = nombre.trim();
+    if (limpio.isEmpty) return true;
+    return _reNombreTecnicoNodo.hasMatch(limpio);
+  }
+
+  /// Devuelve una etiqueta legible para el usuario (nunca expone "Esquina 7065" ni "#200000").
+  static String formatearNombreParada({
+    String? preferido,
+    String? nombreCalle,
+    bool esOrigen = false,
+  }) {
+    final p = preferido?.replaceAll(' · Parada exacta', '').trim();
+    if (p != null && p.isNotEmpty && !esNombreTecnicoNodo(p)) {
+      return p;
+    }
+    final c = nombreCalle?.replaceAll(' · Parada exacta', '').trim();
+    if (c != null && c.isNotEmpty && !esNombreTecnicoNodo(c)) {
+      return c;
+    }
+    return esOrigen ? 'Punto de partida' : 'Ubicación en el mapa';
+  }
+
   /// Resuelve un toque del conductor vía C++ STR R-Tree creando una parada proyectada no mutante `{edgeId, fractionT}`.
   Future<int?> resolverToqueConductorAsync(
     LatLng latLng, {
     required double tolEsquinaM,
     required double tolCalleM,
+    String? etiquetaPersonalizada,
   }) async {
     if (!_usarIsolate) {
-      return resolverNodoParaToqueConductor(
+      final idSync = resolverNodoParaToqueConductor(
         latLng,
         tolEsquinaM: tolEsquinaM,
         tolCalleM: tolCalleM,
       );
+      if (idSync != null && etiquetaPersonalizada != null && _esquinas.containsKey(idSync)) {
+        _esquinas[idSync] = _esquinas[idSync]!.copyWith(
+          nombre: formatearNombreParada(preferido: etiquetaPersonalizada),
+        );
+      }
+      return idSync;
     }
     final snap = await _isolateClient.mapMatch(
       lat: latLng.latitude,
@@ -1900,9 +1824,13 @@ class GrafoVialPuno extends ChangeNotifier {
       if (ext <= 0) continue;
       final info = await _isolateClient.obtenerCoordNodo(ext);
       if (info != null && distanciaHaversine(latLng, info.punto) <= tolEsquinaM) {
+        final nombreLegible = formatearNombreParada(
+          preferido: etiquetaPersonalizada ?? (esNombreTecnicoNodo(info.nombre) ? null : info.nombre),
+          nombreCalle: snap.nombreJiron,
+        );
         _esquinas[ext] = EsquinaNode(
           id: ext,
-          nombre: info.nombre,
+          nombre: nombreLegible,
           posicion: info.punto,
           estaBloqueada: _esquinasBloqueadas.contains(ext),
         );
@@ -1915,7 +1843,10 @@ class GrafoVialPuno extends ChangeNotifier {
     _claveCalleAJiron[clave] = snap.nombreJiron;
     _esquinas[virtualId] = EsquinaNode(
       id: virtualId,
-      nombre: '${snap.nombreJiron} · Parada exacta',
+      nombre: formatearNombreParada(
+        preferido: etiquetaPersonalizada,
+        nombreCalle: snap.nombreJiron,
+      ),
       posicion: snap.punto,
       estaBloqueada: snap.isBlocked,
       esVirtual: true,
@@ -1934,10 +1865,13 @@ class GrafoVialPuno extends ChangeNotifier {
       posicion,
       tolEsquinaM: 25.0,
       tolCalleM: 600.0,
+      etiquetaPersonalizada: etiquetaPersonalizada,
     );
     if (id == null) return null;
     if (etiquetaPersonalizada != null && _esquinas.containsKey(id)) {
-      _esquinas[id] = _esquinas[id]!.copyWith(nombre: etiquetaPersonalizada);
+      _esquinas[id] = _esquinas[id]!.copyWith(
+        nombre: formatearNombreParada(preferido: etiquetaPersonalizada, esOrigen: true),
+      );
     }
     fijarOrigen(id);
     return id;
@@ -2645,24 +2579,66 @@ class GrafoVialPuno extends ChangeNotifier {
     return true;
   }
 
-  Future<LatLng?> centroDeJironAsync(String nombreJiron) async {
-    final tramos = _calles.where((c) => c.nombreJiron == nombreJiron).toList();
-    if (tramos.isNotEmpty) {
-      double sumLat = 0.0, sumLon = 0.0;
-      int count = 0;
-      for (final c in tramos) {
-        for (final p in geometriaDeCalle(c)) {
-          sumLat += p.latitude;
-          sumLon += p.longitude;
-          count++;
+  List<({LatLng centro, int tramos})> _agruparClustersJironEnMemoria(String nombreJiron) {
+    final normObj = normalizarTexto(nombreJiron);
+    final tramos = _calles.where((c) => normalizarTexto(c.nombreJiron) == normObj).toList();
+    if (tramos.isEmpty) return const [];
+
+    final clusters = <({double sumLat, double sumLon, int count})>[];
+    for (final c in tramos) {
+      final pts = geometriaDeCalle(c);
+      if (pts.isEmpty) continue;
+      final mid = pts[pts.length ~/ 2];
+      int bestIdx = -1;
+      double bestD = 3500.0;
+      for (int i = 0; i < clusters.length; i++) {
+        final cl = clusters[i];
+        final d = distanciaHaversine(mid, LatLng(cl.sumLat / cl.count, cl.sumLon / cl.count));
+        if (d <= bestD) {
+          bestD = d;
+          bestIdx = i;
         }
       }
-      if (count > 0) return LatLng(sumLat / count, sumLon / count);
+      if (bestIdx >= 0) {
+        final cl = clusters[bestIdx];
+        clusters[bestIdx] = (
+          sumLat: cl.sumLat + mid.latitude,
+          sumLon: cl.sumLon + mid.longitude,
+          count: cl.count + 1,
+        );
+      } else {
+        clusters.add((sumLat: mid.latitude, sumLon: mid.longitude, count: 1));
+      }
     }
+    clusters.sort((a, b) => b.count.compareTo(a.count));
+    return clusters
+        .map((cl) => (centro: LatLng(cl.sumLat / cl.count, cl.sumLon / cl.count), tramos: cl.count))
+        .toList();
+  }
+
+  Future<LatLng?> centroDeJironAsync(String nombreJiron, {LatLng? puntoReferencia}) async {
+    final local = centroDeJiron(nombreJiron, puntoReferencia: puntoReferencia);
+    if (local != null) return local;
     if (_usarIsolate) {
-      return _isolateClient.centroJiron(nombreJiron);
+      return _isolateClient.centroJiron(nombreJiron, puntoReferencia: puntoReferencia);
     }
     return null;
+  }
+
+  static bool _coincideTokensTexto(String queryNorm, String textoNorm) {
+    if (queryNorm.isEmpty) return true;
+    if (textoNorm.contains(queryNorm)) return true;
+    final tokens = queryNorm.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    if (tokens.isEmpty) return true;
+    for (final t in tokens) {
+      if (textoNorm.contains(t)) continue;
+      if (t == 'jiron' && textoNorm.contains('jr')) continue;
+      if (t == 'jr' && textoNorm.contains('jiron')) continue;
+      if (t == 'avenida' && textoNorm.contains('av')) continue;
+      if (t == 'av' && textoNorm.contains('avenida')) continue;
+      return false;
+    }
+    return true;
   }
 
   /// Búsqueda por prefijo respaldada por C++20 Bloom Filter O(1) + B+Tree O(log_B n + k).
@@ -2670,12 +2646,14 @@ class GrafoVialPuno extends ChangeNotifier {
     String query, {
     int kindMask = 7,
     int limit = 30,
+    LatLng? puntoReferencia,
   }) async {
     if (_usarIsolate) {
       final res = await _isolateClient.buscarPrefijo(
         query,
         kindMask: kindMask,
         limit: limit,
+        puntoReferencia: puntoReferencia,
       );
       if (res == null) {
         return const SearchBatchResult(hits: [], queryUs: 0.0);
@@ -2686,10 +2664,18 @@ class GrafoVialPuno extends ChangeNotifier {
     }
 
     // Respaldo síncrono ligero cuando no hay Worker Isolate (tests con GeoJSON en memoria)
-    final legacy = buscarEnPuno(query);
+    final qNorm = normalizarTexto(query);
     final hits = <SearchHit>[];
     if ((kindMask & 2) != 0) {
-      for (final e in legacy.esquinas) {
+      final idsVistos = <int>{};
+      for (final e in _esquinas.values) {
+        if (e.esVirtual || !idsVistos.add(e.id)) continue;
+        if (qNorm.isEmpty && !e.esPoi) continue;
+        if (qNorm.isNotEmpty &&
+            !_coincideTokensTexto(qNorm, normalizarTexto(e.nombre)) &&
+            e.id.toString() != qNorm) {
+          continue;
+        }
         hits.add(SearchHit(
           kind: SearchHitKind.poi,
           id: e.id,
@@ -2701,39 +2687,73 @@ class GrafoVialPuno extends ChangeNotifier {
       }
     }
     if ((kindMask & 1) != 0) {
-      for (final j in legacy.jirones) {
-        final centro = _calles
-            .where((c) => c.nombreJiron == j)
-            .expand(geometriaDeCalle)
-            .firstOrNull;
-        hits.add(SearchHit(
-          kind: SearchHitKind.jiron,
-          id: j.hashCode,
-          punto: centro ?? const LatLng(-15.8385, -70.0219),
-          aux: 1,
-          nombre: j,
-          subtitulo: 'Jirón / Avenida',
-        ));
-      }
-    }
-    return SearchBatchResult(hits: hits, queryUs: 0.0);
-  }
-
-  LatLng? centroDeJiron(String nombreJiron) {
-    final tramos = _calles.where((c) => c.nombreJiron == nombreJiron).toList();
-    if (tramos.isNotEmpty) {
-      double sumLat = 0.0, sumLon = 0.0;
-      int count = 0;
-      for (final c in tramos) {
-        for (final p in geometriaDeCalle(c)) {
-          sumLat += p.latitude;
-          sumLon += p.longitude;
-          count++;
+      for (final j in _jirones) {
+        if (_reViaLocalGenerica.hasMatch(j)) continue;
+        if (qNorm.isNotEmpty && !_coincideTokensTexto(qNorm, normalizarTexto(j))) continue;
+        final clusters = _agruparClustersJironEnMemoria(j);
+        if (clusters.isEmpty) {
+          hits.add(SearchHit(
+            kind: SearchHitKind.jiron,
+            id: j.hashCode,
+            punto: const LatLng(-15.8385, -70.0219),
+            aux: 1,
+            nombre: j,
+            subtitulo: 'Jirón / Avenida',
+          ));
+        } else {
+          for (int ci = 0; ci < clusters.length; ci++) {
+            final cl = clusters[ci];
+            hits.add(SearchHit(
+              kind: SearchHitKind.jiron,
+              id: j.hashCode ^ (ci * 31),
+              punto: cl.centro,
+              aux: cl.tramos,
+              nombre: j,
+              subtitulo: 'Jirón / Avenida',
+            ));
+          }
         }
       }
-      if (count > 0) return LatLng(sumLat / count, sumLon / count);
     }
-    return null;
+    if (puntoReferencia != null && hits.length > 1) {
+      double scoreHit(SearchHit h) {
+        final n = normalizarTexto(h.nombre);
+        double score = 40.0;
+        if (qNorm.isNotEmpty) {
+          if (n == qNorm) {
+            score = 120.0;
+          } else if (n.startsWith(qNorm)) {
+            score = 70.0;
+          }
+        }
+        if (h.kind == SearchHitKind.poi) score += 20.0;
+        final distKm = distanciaHaversine(puntoReferencia, h.punto) / 1000.0;
+        score += 85.0 / (1.0 + distKm / 5.0);
+        return score;
+      }
+
+      hits.sort((a, b) => scoreHit(b).compareTo(scoreHit(a)));
+    }
+    final recortados = hits.length > limit ? hits.sublist(0, limit) : hits;
+    return SearchBatchResult(hits: recortados, queryUs: 0.0);
+  }
+
+  LatLng? centroDeJiron(String nombreJiron, {LatLng? puntoReferencia}) {
+    final clusters = _agruparClustersJironEnMemoria(nombreJiron);
+    if (clusters.isEmpty) return null;
+    if (puntoReferencia == null || clusters.length == 1) {
+      return clusters.first.centro;
+    }
+    var mejor = clusters.first.centro;
+    double mejorDist = distanciaHaversine(puntoReferencia, mejor);
+    for (int i = 1; i < clusters.length; i++) {
+      final d = distanciaHaversine(puntoReferencia, clusters[i].centro);
+      if (d < mejorDist) {
+        mejorDist = d;
+        mejor = clusters[i].centro;
+      }
+    }
+    return mejor;
   }
 
   /// Respaldo en memoria para tests unitarios sin Isolate; en ejecución normal usa `buscarEnPunoAsync`.
@@ -2743,7 +2763,7 @@ class GrafoVialPuno extends ChangeNotifier {
     if (q.isEmpty) {
       final pois = _esquinas.values.where((e) => e.esPoi && !e.esVirtual).take(12).toList();
       final jironesPrincipales = _jirones
-          .where((j) => j != 'Vía Local Puno')
+          .where((j) => !_reViaLocalGenerica.hasMatch(j))
           .take(15)
           .toList()
         ..sort();
@@ -2767,7 +2787,7 @@ class GrafoVialPuno extends ChangeNotifier {
     }
 
     final callesMatch = _jirones
-        .where((j) => j != 'Vía Local Puno' && normalizarTexto(j).contains(q))
+        .where((j) => !_reViaLocalGenerica.hasMatch(j) && normalizarTexto(j).contains(q))
         .take(25)
         .toList()
       ..sort();

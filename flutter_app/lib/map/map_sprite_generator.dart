@@ -16,7 +16,8 @@ class MapSpriteGenerator {
     'poi_farmacia': (color: Color(0xFFEC4899), icon: Icons.local_pharmacy_rounded),
     'poi_restaurante': (color: Color(0xFFF97316), icon: Icons.restaurant_rounded),
     'poi_mercado': (color: Color(0xFFF59E0B), icon: Icons.storefront_rounded),
-    'poi_educacion': (color: Color(0xFF6366F1), icon: Icons.school_rounded),
+    'poi_universidad': (color: Color(0xFF6366F1), icon: Icons.school_rounded),
+    'poi_colegio': (color: Color(0xFF2563EB), icon: Icons.menu_book_rounded),
     'poi_banco': (color: Color(0xFF0EA5E9), icon: Icons.account_balance_rounded),
     'poi_grifo': (color: Color(0xFF06B6D4), icon: Icons.local_gas_station_rounded),
     'poi_hotel': (color: Color(0xFF8B5CF6), icon: Icons.hotel_rounded),
@@ -87,15 +88,18 @@ class MapSpriteGenerator {
     picture.dispose();
     try {
       final bd = await img.toByteData(format: ui.ImageByteFormat.png);
-      return bd?.buffer.asUint8List();
+      if (bd == null) return null;
+      return Uint8List.fromList(
+        bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes),
+      );
     } finally {
       img.dispose();
     }
   }
 
   static Future<Uint8List?> _renderizarFlechaOnewayPng({
-    double width = 20.0,
-    double height = 14.0,
+    double width = 18.0,
+    double height = 12.0,
   }) async {
     final int pxW = (width * pixelRatio).ceil();
     final int pxH = (height * pixelRatio).ceil();
@@ -105,19 +109,19 @@ class MapSpriteGenerator {
     // Flecha apuntando hacia +X (alineación natural de MapLibre symbol-placement: line)
     final double cy = height / 2.0;
     final path = ui.Path()
-      ..moveTo(3.0, cy)
-      ..lineTo(width - 5.5, cy)
-      ..moveTo(width - 9.0, 2.8)
-      ..lineTo(width - 3.0, cy)
-      ..lineTo(width - 9.0, height - 2.8);
+      ..moveTo(2.6, cy)
+      ..lineTo(width - 4.8, cy)
+      ..moveTo(width - 8.0, 2.5)
+      ..lineTo(width - 2.6, cy)
+      ..lineTo(width - 8.0, height - 2.5);
 
     // Halo oscuro sutil para contraste en Oscuro, Claro y Satélite
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xCC0F172A)
+        ..color = const Color(0x990F172A)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
+        ..strokeWidth = 2.8
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
@@ -125,9 +129,9 @@ class MapSpriteGenerator {
     canvas.drawPath(
       path,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.94)
+        ..color = Colors.white.withValues(alpha: 0.80)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.65
+        ..strokeWidth = 1.5
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
@@ -137,7 +141,10 @@ class MapSpriteGenerator {
     picture.dispose();
     try {
       final bd = await img.toByteData(format: ui.ImageByteFormat.png);
-      return bd?.buffer.asUint8List();
+      if (bd == null) return null;
+      return Uint8List.fromList(
+        bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes),
+      );
     } finally {
       img.dispose();
     }

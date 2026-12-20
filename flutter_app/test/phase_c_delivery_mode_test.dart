@@ -6,6 +6,8 @@ import 'package:flutter_app/core/grafo_vial_puno.dart';
 import 'package:flutter_app/features/routing/driver_controller.dart';
 import 'package:flutter_app/map/map_style_builder.dart';
 import 'package:flutter_app/models/esquina_node.dart';
+import 'package:flutter_app/models/modo_transporte.dart';
+import 'package:flutter_app/models/ruta_resultado.dart';
 import 'package:flutter_app/ui/theme/tema_organic.dart';
 import 'package:flutter_app/ui/widgets/panel_conductor.dart';
 
@@ -140,5 +142,84 @@ void main() {
     expect(entregadaId, isNotNull);
 
     grafo.dispose();
+  });
+
+  testWidgets('PanelConductor distingue error por bloqueos vs vía sin acceso y oculta IDs técnicos', (tester) async {
+    const rutaInalc = RutaResultado(
+      camino: [],
+      ordenEntregas: [],
+      inalcanzables: [200000],
+      distanciaTotal: 0.0,
+      puntosPolilinea: [],
+      instrucciones: [],
+    );
+    final esquinas = {
+      7065: const EsquinaNode(id: 7065, nombre: 'Esquina 7065', posicion: LatLng(-14.91, -70.19)),
+    };
+
+    // Caso 1: sin bloqueos manuales activos -> mensaje honesto de acceso vehicular, sin "Intersección #200000"
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PaletaOrganic.construirTemaOscuro(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PanelConductor(
+              esquinas: esquinas,
+              origenSeleccionado: 7065,
+              entregasSeleccionadas: const [200000],
+              rutaResultado: rutaInalc,
+              modoTransporte: ModoTransporte.auto,
+              onModoTransporteChanged: (_) {},
+              modoClic: ModoClicConductor.agregarEntrega,
+              onModoClicChanged: (_) {},
+              onEliminarEntrega: (_) {},
+              onLimpiarRuta: () {},
+              onAbrirAgregarParada: () {},
+              onAbrirMenuDemostracion: () {},
+              onCentrarEnNodo: (_) {},
+              onReordenarParadas: (_, _) {},
+              bloqueosActivos: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vía sin acceso vehicular directo'), findsOneWidget);
+    expect(find.text('Destino inalcanzable por bloqueos viales'), findsNothing);
+    expect(find.textContaining('Intersección #200000'), findsNothing);
+    expect(find.textContaining('Esquina 7065'), findsNothing);
+
+    // Caso 2: con bloqueos manuales activos -> mensaje de bloqueos viales
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PaletaOrganic.construirTemaOscuro(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PanelConductor(
+              esquinas: esquinas,
+              origenSeleccionado: 7065,
+              entregasSeleccionadas: const [200000],
+              rutaResultado: rutaInalc,
+              modoTransporte: ModoTransporte.auto,
+              onModoTransporteChanged: (_) {},
+              modoClic: ModoClicConductor.agregarEntrega,
+              onModoClicChanged: (_) {},
+              onEliminarEntrega: (_) {},
+              onLimpiarRuta: () {},
+              onAbrirAgregarParada: () {},
+              onAbrirMenuDemostracion: () {},
+              onCentrarEnNodo: (_) {},
+              onReordenarParadas: (_, _) {},
+              bloqueosActivos: 2,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Destino inalcanzable por bloqueos viales'), findsOneWidget);
   });
 }

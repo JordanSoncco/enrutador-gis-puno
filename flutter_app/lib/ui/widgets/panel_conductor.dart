@@ -28,14 +28,15 @@ class PanelConductor extends StatefulWidget {
   final ValueChanged<EsquinaNode> onCentrarEnNodo;
   final void Function(int oldIndex, int newIndex) onReordenarParadas;
   final VoidCallback? onUsarMiUbicacionComoOrigen;
-  final VoidCallback? onAbrirOptimizadorCarga;
   final bool navegacionActiva;
   final bool modoRepartidor;
+  final bool enRutaRegresoOrigen;
   final ValueChanged<bool>? onModoRepartidorChanged;
   final List<int> entregasCompletadas;
   final ValueChanged<int>? onMarcarEntregada;
   final bool usarRutaAlternativa;
   final ValueChanged<bool>? onSeleccionarRutaAlternativa;
+  final int bloqueosActivos;
 
   const PanelConductor({
     super.key,
@@ -54,14 +55,15 @@ class PanelConductor extends StatefulWidget {
     required this.onCentrarEnNodo,
     required this.onReordenarParadas,
     this.onUsarMiUbicacionComoOrigen,
-    this.onAbrirOptimizadorCarga,
     this.navegacionActiva = false,
     this.modoRepartidor = false,
+    this.enRutaRegresoOrigen = false,
     this.onModoRepartidorChanged,
     this.entregasCompletadas = const [],
     this.onMarcarEntregada,
     this.usarRutaAlternativa = false,
     this.onSeleccionarRutaAlternativa,
+    this.bloqueosActivos = 0,
   });
 
   @override
@@ -90,8 +92,17 @@ class _PanelConductorState extends State<PanelConductor> {
     _longPressTimer?.cancel();
   }
 
+  static final RegExp _reNombreTecnico = RegExp(
+    r'^(Esquina\s+\d+|Intersecci[oó]n\s*#\d+|V[ií]a\s+Local\s+Puno)$',
+    caseSensitive: false,
+  );
+
   String _nombreNodo(int id) {
-    return widget.esquinas[id]?.nombre ?? 'Intersección #$id';
+    final raw = widget.esquinas[id]?.nombre.replaceAll(' · Parada exacta', '').trim();
+    if (raw == null || raw.isEmpty || _reNombreTecnico.hasMatch(raw)) {
+      return id == widget.origenSeleccionado ? 'Punto de partida' : 'Ubicación seleccionada';
+    }
+    return raw;
   }
 
   /// Devuelve las entregas ordenadas según el TSP Voraz (seguidas por las inalcanzables).
@@ -132,7 +143,9 @@ class _PanelConductorState extends State<PanelConductor> {
     final tieneParadas = widget.entregasSeleccionadas.isNotEmpty;
     final tieneInalcanzables = widget.rutaResultado.tieneInalcanzables;
     final entregasOrdenadas = _entregasOrdenadasTsp();
-    final totalReparto = widget.entregasCompletadas.length + widget.entregasSeleccionadas.length;
+    final totalReparto = widget.enRutaRegresoOrigen
+        ? widget.entregasCompletadas.length
+        : widget.entregasCompletadas.length + widget.entregasSeleccionadas.length;
 
     final itemsParadas = <int>[
       if (widget.origenSeleccionado != null) widget.origenSeleccionado!,
@@ -208,8 +221,8 @@ class _PanelConductorState extends State<PanelConductor> {
             ),
             const SizedBox(width: 4),
             IconButton(
-              onPressed: tieneParadas ? widget.onLimpiarRuta : null,
-              tooltip: 'Limpiar ruta activa',
+              onPressed: (tieneParadas || widget.modoRepartidor) ? widget.onLimpiarRuta : null,
+              tooltip: widget.modoRepartidor && !tieneParadas ? 'Salir de Modo Reparto' : 'Limpiar ruta activa',
               visualDensity: VisualDensity.compact,
               style: IconButton.styleFrom(
                 backgroundColor: p.superficie,
@@ -218,7 +231,9 @@ class _PanelConductorState extends State<PanelConductor> {
               icon: Icon(
                 Icons.close_rounded,
                 size: 19,
-                color: tieneParadas ? p.textoPrincipal : p.textoSecundario.withValues(alpha: 0.4),
+                color: (tieneParadas || widget.modoRepartidor)
+                    ? p.textoPrincipal
+                    : p.textoSecundario.withValues(alpha: 0.4),
               ),
             ),
           ],
@@ -245,7 +260,7 @@ class _PanelConductorState extends State<PanelConductor> {
                               ? 'Sin paso disponible'
                               : (widget.modoRepartidor
                                   ? 'Modo Reparto'
-                                  : 'Explorar Puno')),
+                                  : 'Explorar Región Puno')),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
@@ -260,9 +275,11 @@ class _PanelConductorState extends State<PanelConductor> {
                     const SizedBox(height: 2),
                     Text(
                       tieneParadas
-                          ? (widget.modoRepartidor
-                              ? '${widget.modoTransporte.etiqueta} • $totalReparto ${totalReparto == 1 ? 'parada' : 'paradas'}'
-                              : '${widget.modoTransporte.etiqueta}${widget.usarRutaAlternativa ? ' • Ruta alternativa' : ''}')
+                          ? (widget.enRutaRegresoOrigen
+                              ? 'Regreso al punto de partida • ${widget.modoTransporte.etiqueta}'
+                              : (widget.modoRepartidor
+                                  ? '${widget.modoTransporte.etiqueta} • $totalReparto ${totalReparto == 1 ? 'parada' : 'paradas'}'
+                                  : '${widget.modoTransporte.etiqueta}${widget.usarRutaAlternativa ? ' • Ruta alternativa' : ''}'))
                           : (widget.origenSeleccionado == null
                               ? 'Toca una calle en el mapa para fijar tu punto de partida'
                               : (widget.modoRepartidor
@@ -296,7 +313,7 @@ class _PanelConductorState extends State<PanelConductor> {
           ),
         ),
 
-        // Alerta de destino inalcanzable por bloqueos viales
+        // Alerta de destino inalcanzable (distingue bloqueo manual vs. vía sin conexión vehicular)
         if (tieneInalcanzables) ...[
           const SizedBox(height: 10),
           Container(
@@ -317,7 +334,9 @@ class _PanelConductorState extends State<PanelConductor> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Destino inalcanzable por bloqueos viales',
+                        widget.bloqueosActivos > 0
+                            ? 'Destino inalcanzable por bloqueos viales'
+                            : 'Vía sin acceso vehicular directo',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
@@ -326,7 +345,9 @@ class _PanelConductorState extends State<PanelConductor> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Aislado: ${widget.rutaResultado.inalcanzables.map(_nombreNodo).join(', ')}',
+                        widget.bloqueosActivos > 0
+                            ? 'Aislado: ${widget.rutaResultado.inalcanzables.map(_nombreNodo).join(', ')}'
+                            : '${widget.rutaResultado.inalcanzables.map(_nombreNodo).join(', ')} · Prueba modo Pie o mueve el destino a una calle cercana',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: p.textoPrincipal,
@@ -340,27 +361,29 @@ class _PanelConductorState extends State<PanelConductor> {
           ),
         ],
 
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
 
-        // Banner/switch de Modo Repartidor visible únicamente cuando el usuario lo activó desde Menú (☰)
-        if (widget.modoRepartidor)
+        if (widget.enRutaRegresoOrigen) ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            key: const Key('badge_regreso_origen'),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: p.acentoRuta.withValues(alpha: 0.14),
+              color: p.acentoPrimario.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.acentoRuta),
+              border: Border.all(color: p.acentoPrimario.withValues(alpha: 0.75)),
             ),
             child: Row(
               children: [
-                Icon(Icons.local_shipping_outlined, size: 18, color: p.acentoRuta),
+                Icon(Icons.home_rounded, size: 19, color: p.acentoPrimario),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Modo Repartidor (Múltiples Paradas)',
+                        'Regreso al punto de partida',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
@@ -368,10 +391,55 @@ class _PanelConductorState extends State<PanelConductor> {
                         ),
                       ),
                       Text(
+                        metros > 0
+                            ? '${_formatearEtaSegs(durSegs, metros, widget.modoTransporte)} • ${ModoTransporte.formatearDistancia(metros)} · Pulsa INICIO para volver'
+                            : 'Calculando ruta más corta de retorno...',
+                        style: TextStyle(fontSize: 11, color: p.textoSecundario),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+
+        // Encabezado compacto de Modo Repartidor (visible únicamente cuando el usuario lo activó)
+        if (widget.modoRepartidor)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: p.acentoRuta.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.acentoRuta.withValues(alpha: 0.8)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.local_shipping_outlined, size: 17, color: p.acentoRuta),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Modo Repartidor (Múltiples Paradas)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: p.textoPrincipal,
+                        ),
+                      ),
+                      Text(
                         totalReparto > 0
                             ? '${widget.entregasCompletadas.length} de $totalReparto entregadas'
-                            : 'Agrega 2..N paradas respetando vías de un sentido',
-                        style: TextStyle(fontSize: 11, color: p.textoSecundario),
+                            : 'Agrega varias paradas para ordenar tu ruta automáticamente',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: p.textoSecundario),
                       ),
                     ],
                   ),
@@ -421,7 +489,9 @@ class _PanelConductorState extends State<PanelConductor> {
           children: [
             Expanded(
               child: Text(
-                widget.modoRepartidor ? 'PARADAS DEL REPARTO' : 'RUTA A → B',
+                widget.enRutaRegresoOrigen
+                    ? 'RUTA DE REGRESO AL ORIGEN'
+                    : (widget.modoRepartidor ? 'PARADAS DEL REPARTO' : 'RUTA A → B'),
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
@@ -515,12 +585,13 @@ class _PanelConductorState extends State<PanelConductor> {
                 ),
                 child: Row(
                   children: [
-                    // Ícono de estado: Flecha azul (origen), 1..N (intermedias), 🏁 (destino final)
+                    // Ícono de estado: Flecha azul (origen), 1..N (intermedias), 🏁 (destino final) o 🏠 (retorno)
                     _buildIconoParada(
                       p: p,
                       esOrigen: esOrigen,
                       esDestinoFinal: esDestinoFinal,
                       esInalcanzable: esInalcanzable,
+                      esRetornoOrigen: esDestinoFinal && widget.enRutaRegresoOrigen,
                       numeroOrden: index,
                     ),
                     const SizedBox(width: 10),
@@ -542,12 +613,18 @@ class _PanelConductorState extends State<PanelConductor> {
                             ),
                             Text(
                               esOrigen
-                                  ? 'Punto de partida'
+                                  ? (widget.enRutaRegresoOrigen
+                                      ? 'Última entrega completada'
+                                      : 'Punto de partida')
                                   : (esInalcanzable
-                                      ? 'Inalcanzable por bloqueos viales'
-                                      : (esDestinoFinal
-                                          ? 'Destino final'
-                                          : 'Parada $index')),
+                                      ? (widget.bloqueosActivos > 0
+                                          ? 'Bloqueado por cierre vial activo'
+                                          : 'Sin acceso para ${widget.modoTransporte.etiqueta}')
+                                      : (esDestinoFinal && widget.enRutaRegresoOrigen
+                                          ? 'Punto de partida (retorno)'
+                                          : (esDestinoFinal
+                                              ? 'Destino final'
+                                              : 'Parada $index'))),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -559,8 +636,12 @@ class _PanelConductorState extends State<PanelConductor> {
                         ),
                       ),
                     ),
-                    // Botón Entregada (solo Modo Repartidor) + X para quitar fila
-                    if (widget.modoRepartidor && !esOrigen && !esInalcanzable && widget.onMarcarEntregada != null)
+                    // Botón Entregada (solo Modo Repartidor activo, no en ruta de retorno) + X para quitar fila
+                    if (widget.modoRepartidor &&
+                        !widget.enRutaRegresoOrigen &&
+                        !esOrigen &&
+                        !esInalcanzable &&
+                        widget.onMarcarEntregada != null)
                       IconButton(
                         onPressed: () => widget.onMarcarEntregada!(idNodo),
                         tooltip: 'Marcar como entregada',
@@ -656,7 +737,7 @@ class _PanelConductorState extends State<PanelConductor> {
             ),
           ),
 
-        // Botón + Agregar parada y Optimizador de carga (Mochila C++20) en Modo Repartidor
+        // Botón + Agregar parada en Modo Repartidor
         if (widget.modoRepartidor) ...[
           if (widget.entregasCompletadas.isNotEmpty) ...[
             const SizedBox(height: 4),
@@ -677,50 +758,27 @@ class _PanelConductorState extends State<PanelConductor> {
             ),
             const SizedBox(height: 6),
           ],
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.onAbrirAgregarParada,
-                  icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
-                  label: Text(
-                    '+ Agregar parada',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.acentoPrimario,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: widget.onAbrirAgregarParada,
+              icon: Icon(Icons.add_circle_outline_rounded, size: 18, color: p.acentoPrimario),
+              label: Text(
+                '+ Agregar parada',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: p.acentoPrimario,
                 ),
               ),
-              if (widget.onAbrirOptimizadorCarga != null) ...[
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: widget.onAbrirOptimizadorCarga,
-                  icon: Icon(Icons.inventory_2_outlined, size: 17, color: p.acentoRuta),
-                  label: Text(
-                    'Carga',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.acentoRuta,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    side: BorderSide(color: p.acentoRuta.withValues(alpha: 0.6)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ],
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                side: BorderSide(color: p.acentoPrimario.withValues(alpha: 0.55)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
           ),
         ],
 
@@ -862,6 +920,7 @@ class _PanelConductorState extends State<PanelConductor> {
     required bool esOrigen,
     required bool esDestinoFinal,
     required bool esInalcanzable,
+    bool esRetornoOrigen = false,
     required int numeroOrden,
   }) {
     if (esOrigen) {
@@ -884,6 +943,17 @@ class _PanelConductorState extends State<PanelConductor> {
           shape: BoxShape.circle,
         ),
         child: const Icon(Icons.priority_high_rounded, size: 16, color: Colors.white),
+      );
+    }
+    if (esRetornoOrigen) {
+      return Container(
+        width: 28,
+        height: 28,
+        decoration: const BoxDecoration(
+          color: Color(0xFFF59E0B),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(Icons.home_rounded, size: 16, color: Colors.white),
       );
     }
     if (esDestinoFinal) {

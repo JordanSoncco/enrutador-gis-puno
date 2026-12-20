@@ -289,7 +289,7 @@ class _PoiCalloutCardState extends State<PoiCalloutCard> {
                 radius: 13,
                 backgroundColor: catColor.withValues(alpha: 0.16),
                 child: Icon(
-                  widget.poi.esInspeccionLibre ? Icons.alt_route_rounded : widget.poi.category.icono,
+                  widget.poi.esInspeccionLibre ? Icons.alt_route_rounded : widget.poi.iconoVisible,
                   size: 15,
                   color: catColor,
                 ),
@@ -297,7 +297,7 @@ class _PoiCalloutCardState extends State<PoiCalloutCard> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  widget.poi.esInspeccionLibre ? 'Vía / Punto' : widget.poi.category.etiqueta,
+                  widget.poi.esInspeccionLibre ? 'Vía / Punto' : widget.poi.etiquetaVisible,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -323,7 +323,7 @@ class _PoiCalloutCardState extends State<PoiCalloutCard> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        widget.poi.category.etiqueta,
+        widget.poi.etiquetaVisible,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 10,

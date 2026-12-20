@@ -30,7 +30,7 @@ class SnapMatchResult {
     this.distM = 0.0,
     this.flags = 0,
     this.isBlocked = false,
-    this.nombreJiron = 'Vía Local Puno',
+    this.nombreJiron = 'Vía local',
     this.metrosArista = 0.0,
   });
 }
@@ -132,50 +132,6 @@ class ModeEtasOutput {
     this.motoM = 0.0,
     this.biciM = 0.0,
     this.caminandoM = 0.0,
-  });
-}
-
-class CargoItemInput {
-  final int itemId;
-  final double weightKg;
-  final double value;
-
-  const CargoItemInput({
-    required this.itemId,
-    required this.weightKg,
-    required this.value,
-  });
-}
-
-class CargoSelectionOutput {
-  final int itemId;
-  final double fraction;
-  final double usedWeightKg;
-  final double gainedValue;
-
-  const CargoSelectionOutput({
-    required this.itemId,
-    required this.fraction,
-    required this.usedWeightKg,
-    required this.gainedValue,
-  });
-}
-
-class KnapsackOutput {
-  final bool fractional;
-  final double totalWeightKg;
-  final double totalValue;
-  final double computeTimeUs;
-  final int algorithmCode;
-  final List<CargoSelectionOutput> selected;
-
-  const KnapsackOutput({
-    required this.fractional,
-    required this.totalWeightKg,
-    required this.totalValue,
-    required this.computeTimeUs,
-    required this.algorithmCode,
-    required this.selected,
   });
 }
 
@@ -282,148 +238,6 @@ class SearchIndexStats {
   );
 }
 
-class CchStatsOutput {
-  final bool ready;
-  final int numNodes;
-  final int cchEdges;
-  final int elimTreeHeight;
-  final double topologyBuildMs;
-  final double customizationMs;
-  final int customizedDeltaVersion;
-
-  const CchStatsOutput({
-    required this.ready,
-    required this.numNodes,
-    required this.cchEdges,
-    required this.elimTreeHeight,
-    required this.topologyBuildMs,
-    required this.customizationMs,
-    required this.customizedDeltaVersion,
-  });
-
-  static const empty = CchStatsOutput(
-    ready: false,
-    numNodes: 0,
-    cchEdges: 0,
-    elimTreeHeight: 0,
-    topologyBuildMs: 0.0,
-    customizationMs: 0.0,
-    customizedDeltaVersion: 0,
-  );
-}
-
-class MstSectorOutput {
-  final bool ok;
-  final int algorithmCode;
-  final int nodesCovered;
-  final int edgesSelected;
-  final int candidateEdges;
-  final int components;
-  final double totalLengthM;
-  final double originalLengthM;
-  final double estimatedCostSoles;
-  final double computeTimeUs;
-  final String geoJson;
-
-  const MstSectorOutput({
-    required this.ok,
-    required this.algorithmCode,
-    required this.nodesCovered,
-    required this.edgesSelected,
-    required this.candidateEdges,
-    required this.components,
-    required this.totalLengthM,
-    required this.originalLengthM,
-    required this.estimatedCostSoles,
-    required this.computeTimeUs,
-    required this.geoJson,
-  });
-
-  double get ahorroPct => originalLengthM > 0.0
-      ? ((originalLengthM - totalLengthM) / originalLengthM) * 100.0
-      : 0.0;
-}
-
-class EnergyRouteOutput {
-  final bool found;
-  final bool negativeCycleDetected;
-  final double totalEnergyWh;
-  final double regenRecoveredWh;
-  final double totalDistanceM;
-  final double elevationGainM;
-  final double elevationLossM;
-  final int negativeEdgesTraversed;
-  final int relaxations;
-  final int iterations;
-  final int subgraphNodes;
-  final double computeTimeUs;
-  final List<int> camino;
-  final List<LatLng> polilinea;
-
-  const EnergyRouteOutput({
-    required this.found,
-    required this.negativeCycleDetected,
-    required this.totalEnergyWh,
-    required this.regenRecoveredWh,
-    required this.totalDistanceM,
-    required this.elevationGainM,
-    required this.elevationLossM,
-    required this.negativeEdgesTraversed,
-    required this.relaxations,
-    required this.iterations,
-    required this.subgraphNodes,
-    required this.computeTimeUs,
-    required this.camino,
-    required this.polilinea,
-  });
-}
-
-class PavingSelectionOutput {
-  final int projectId;
-  final String jironName;
-  final double lengthM;
-  final double costSoles;
-  final double impactScore;
-  final double fraction;
-  final int edgeCount;
-
-  const PavingSelectionOutput({
-    required this.projectId,
-    required this.jironName,
-    required this.lengthM,
-    required this.costSoles,
-    required this.impactScore,
-    required this.fraction,
-    required this.edgeCount,
-  });
-}
-
-class PavingBudgetOutput {
-  final bool ok;
-  final double budgetSoles;
-  final double usedBudgetSoles;
-  final double totalImpact;
-  final double fractionalUpperBound;
-  final double totalLengthM;
-  final int totalCandidates;
-  final double computeTimeUs;
-  final List<PavingSelectionOutput> selected;
-  final String geoJson;
-
-  const PavingBudgetOutput({
-    required this.ok,
-    required this.budgetSoles,
-    required this.usedBudgetSoles,
-    required this.totalImpact,
-    required this.fractionalUpperBound,
-    required this.totalLengthM,
-    required this.totalCandidates,
-    required this.computeTimeUs,
-    required this.selected,
-    required this.geoJson,
-  });
-}
-
 /// Motor directo sobre C ABI v1+v2 (usable tanto en Worker Isolate como en tests sincronos).
 class DirectNativeEngine {
   final RoutingFfiRaw raw;
@@ -461,15 +275,38 @@ class DirectNativeEngine {
     }
   }
 
-  SearchBatchResult buscarPrefijo(String query, {int kindMask = 7, int limit = 25}) {
+  SearchBatchResult buscarPrefijo(
+    String query, {
+    int kindMask = 7,
+    int limit = 25,
+    LatLng? puntoReferencia,
+  }) {
     final cap = limit.clamp(1, 200);
     final pQuery = query.toNativeUtf8();
     final pHits = calloc<MotorSearchHit>(cap);
     final pUs = calloc<ffi.Double>(1);
     try {
-      final n = raw
-          .motorBuscarPrefijo(_ptr, pQuery, kindMask, cap, pHits, cap, pUs)
-          .clamp(0, cap);
+      final int n;
+      if (puntoReferencia != null) {
+        n = raw
+            .motorBuscarPrefijoCerca(
+              _ptr,
+              pQuery,
+              kindMask,
+              cap,
+              true,
+              puntoReferencia.latitude,
+              puntoReferencia.longitude,
+              pHits,
+              cap,
+              pUs,
+            )
+            .clamp(0, cap);
+      } else {
+        n = raw
+            .motorBuscarPrefijo(_ptr, pQuery, kindMask, cap, pHits, cap, pUs)
+            .clamp(0, cap);
+      }
       final hits = <SearchHit>[];
       for (int i = 0; i < n; i++) {
         final r = pHits[i];
@@ -524,12 +361,23 @@ class DirectNativeEngine {
     }
   }
 
-  LatLng? centroJiron(String nombreJiron) {
+  LatLng? centroJiron(String nombreJiron, {LatLng? puntoReferencia}) {
     final pNom = nombreJiron.toNativeUtf8();
     final pLat = calloc<ffi.Double>(1);
     final pLon = calloc<ffi.Double>(1);
     try {
-      if (!raw.motorCentroJiron(_ptr, pNom, pLat, pLon)) return null;
+      final ok = puntoReferencia != null
+          ? raw.motorCentroJironCerca(
+              _ptr,
+              pNom,
+              true,
+              puntoReferencia.latitude,
+              puntoReferencia.longitude,
+              pLat,
+              pLon,
+            )
+          : raw.motorCentroJiron(_ptr, pNom, pLat, pLon);
+      if (!ok) return null;
       return LatLng(pLat.value, pLon.value);
     } finally {
       calloc.free(pNom);
@@ -705,13 +553,18 @@ class DirectNativeEngine {
         return const SnapMatchResult(found: false);
       }
       final ref = pSnap.ref;
-      String nom = 'Vía Local Puno';
+      String nom = 'Vía local';
       double mets = 0.0;
       if (raw.motorObtenerInfoArista(
           _ptr, ref.edgeId, pU, pV, pMet, pFlg, pNom.cast<Utf8>(), 128)) {
-        nom = pNom.cast<Utf8>().toDartString();
+        nom = pNom.cast<Utf8>().toDartString().trim();
         mets = pMet.value;
       }
+      final nomLower = nom.toLowerCase();
+      final nombreLimpio =
+          (nom.isEmpty || nomLower == 'vía local puno' || nomLower == 'via local puno')
+              ? 'Vía local'
+              : nom;
       return SnapMatchResult(
         found: true,
         edgeId: ref.edgeId,
@@ -722,7 +575,7 @@ class DirectNativeEngine {
         distM: ref.distM,
         flags: ref.flags,
         isBlocked: ref.isBlocked != 0,
-        nombreJiron: nom.isEmpty ? 'Vía Local Puno' : nom,
+        nombreJiron: nombreLimpio,
         metrosArista: mets,
       );
     } finally {
@@ -899,295 +752,6 @@ class DirectNativeEngine {
   }
 
   void fijarAlgoritmoRuteo(int mode) => raw.motorFijarAlgoritmoRuteo(_ptr, mode);
-
-  KnapsackOutput optimizarCargaMochila({
-    required List<CargoItemInput> items,
-    required double capacityKg,
-    required bool fractional,
-  }) {
-    if (items.isEmpty || capacityKg <= 0.0) {
-      return KnapsackOutput(
-        fractional: fractional,
-        totalWeightKg: 0.0,
-        totalValue: 0.0,
-        computeTimeUs: 0.0,
-        algorithmCode: fractional ? 2 : 1,
-        selected: const [],
-      );
-    }
-    final n = items.length;
-    final pItems = calloc<MotorCargoItem>(n);
-    final pSel = calloc<MotorCargoSelection>(n);
-    final pStats = calloc<MotorKnapsackStats>(1);
-    try {
-      for (int i = 0; i < n; i++) {
-        pItems[i]
-          ..itemId = items[i].itemId
-          ..weightKg = items[i].weightKg
-          ..value = items[i].value;
-      }
-      final cnt = raw.motorOptimizarCargaMochila(
-        _ptr,
-        pItems,
-        n,
-        capacityKg,
-        fractional,
-        pSel,
-        n,
-        pStats,
-      );
-      final k = cnt.clamp(0, n);
-      final sel = <CargoSelectionOutput>[];
-      for (int i = 0; i < k; i++) {
-        sel.add(CargoSelectionOutput(
-          itemId: pSel[i].itemId,
-          fraction: pSel[i].fraction,
-          usedWeightKg: pSel[i].usedWeightKg,
-          gainedValue: pSel[i].gainedValue,
-        ));
-      }
-      final st = pStats.ref;
-      return KnapsackOutput(
-        fractional: fractional,
-        totalWeightKg: st.totalWeightKg,
-        totalValue: st.totalValue,
-        computeTimeUs: st.computeTimeUs,
-        algorithmCode: st.algorithmCode,
-        selected: sel,
-      );
-    } finally {
-      calloc.free(pItems);
-      calloc.free(pSel);
-      calloc.free(pStats);
-    }
-  }
-
-  CchStatsOutput prepararCch({int modeMask = 0, bool optimizeTime = false}) {
-    final pStats = calloc<MotorCchStats>(1);
-    try {
-      raw.motorPrepararCch(_ptr, modeMask, optimizeTime, pStats);
-      final s = pStats.ref;
-      return CchStatsOutput(
-        ready: s.ready != 0,
-        numNodes: s.numNodes,
-        cchEdges: s.cchEdges,
-        elimTreeHeight: s.elimTreeHeight,
-        topologyBuildMs: s.topologyBuildMs,
-        customizationMs: s.customizationMs,
-        customizedDeltaVersion: s.customizedDeltaVersion,
-      );
-    } finally {
-      calloc.free(pStats);
-    }
-  }
-
-  CchStatsOutput obtenerEstadisticasCch() {
-    final pStats = calloc<MotorCchStats>(1);
-    try {
-      raw.motorObtenerEstadisticasCch(_ptr, pStats);
-      final s = pStats.ref;
-      return CchStatsOutput(
-        ready: s.ready != 0,
-        numNodes: s.numNodes,
-        cchEdges: s.cchEdges,
-        elimTreeHeight: s.elimTreeHeight,
-        topologyBuildMs: s.topologyBuildMs,
-        customizationMs: s.customizationMs,
-        customizedDeltaVersion: s.customizedDeltaVersion,
-      );
-    } finally {
-      calloc.free(pStats);
-    }
-  }
-
-  MstSectorOutput calcularMstSector({
-    required double minLat,
-    required double minLon,
-    required double maxLat,
-    required double maxLon,
-    int maxEdges = 6000,
-    bool usePrim = false,
-    double costPerM = 180.0,
-  }) {
-    const int capGeo = 512 * 1024;
-    final pGeo = calloc<ffi.Uint8>(capGeo);
-    final pStats = calloc<MotorMstStats>(1);
-    try {
-      raw.motorCalcularMstSector(
-        _ptr,
-        minLat,
-        minLon,
-        maxLat,
-        maxLon,
-        maxEdges,
-        usePrim,
-        costPerM,
-        pGeo.cast<Utf8>(),
-        capGeo,
-        pStats,
-      );
-      final s = pStats.ref;
-      final String gj = s.geojsonLen > 0
-          ? pGeo.cast<Utf8>().toDartString()
-          : '{"type":"FeatureCollection","features":[]}';
-      return MstSectorOutput(
-        ok: s.ok != 0,
-        algorithmCode: s.algorithmCode,
-        nodesCovered: s.nodesCovered,
-        edgesSelected: s.edgesSelected,
-        candidateEdges: s.candidateEdges,
-        components: s.components,
-        totalLengthM: s.totalLengthM,
-        originalLengthM: s.originalLengthM,
-        estimatedCostSoles: s.estimatedCostSoles,
-        computeTimeUs: s.computeTimeUs,
-        geoJson: gj,
-      );
-    } finally {
-      calloc.free(pGeo);
-      calloc.free(pStats);
-    }
-  }
-
-  EnergyRouteOutput calcularRutaEnergetica({
-    required StopProjectionInput origin,
-    required StopProjectionInput target,
-    int modeMask = 0,
-    double massKg = 1600.0,
-    double regenEfficiency = 0.65,
-    bool useSpfa = true,
-  }) {
-    const int capCamino = 65536;
-    const int capPoly = 131072;
-    final pOrig = calloc<MotorStopPoint>(1);
-    final pTgt = calloc<MotorStopPoint>(1);
-    final pCamino = calloc<ffi.Int32>(capCamino);
-    final pLat = calloc<ffi.Double>(capPoly);
-    final pLon = calloc<ffi.Double>(capPoly);
-    final pStats = calloc<MotorEnergyRouteStats>(1);
-    try {
-      pOrig.ref
-        ..stopId = origin.stopId
-        ..nodeExt = origin.nodeExt
-        ..edgeId = origin.edgeId
-        ..fractionT = origin.fractionT
-        ..lat = origin.lat
-        ..lon = origin.lon;
-      pTgt.ref
-        ..stopId = target.stopId
-        ..nodeExt = target.nodeExt
-        ..edgeId = target.edgeId
-        ..fractionT = target.fractionT
-        ..lat = target.lat
-        ..lon = target.lon;
-
-      raw.motorCalcularRutaEnergetica(
-        _ptr,
-        pOrig,
-        pTgt,
-        modeMask,
-        massKg,
-        regenEfficiency,
-        useSpfa,
-        pCamino,
-        capCamino,
-        pLat,
-        pLon,
-        capPoly,
-        pStats,
-      );
-      final s = pStats.ref;
-      final nCam = s.numCamino.clamp(0, capCamino);
-      final nPoly = s.numPoly.clamp(0, capPoly);
-      return EnergyRouteOutput(
-        found: s.found != 0,
-        negativeCycleDetected: s.negativeCycleDetected != 0,
-        totalEnergyWh: s.totalEnergyWh,
-        regenRecoveredWh: s.regenRecoveredWh,
-        totalDistanceM: s.totalDistanceM,
-        elevationGainM: s.elevationGainM,
-        elevationLossM: s.elevationLossM,
-        negativeEdgesTraversed: s.negativeEdgesTraversed,
-        relaxations: s.relaxations,
-        iterations: s.iterations,
-        subgraphNodes: s.subgraphNodes,
-        computeTimeUs: s.computeTimeUs,
-        camino: List<int>.generate(nCam, (i) => pCamino[i]),
-        polilinea: List<LatLng>.generate(nPoly, (i) => LatLng(pLat[i], pLon[i])),
-      );
-    } finally {
-      calloc.free(pOrig);
-      calloc.free(pTgt);
-      calloc.free(pCamino);
-      calloc.free(pLat);
-      calloc.free(pLon);
-      calloc.free(pStats);
-    }
-  }
-
-  PavingBudgetOutput optimizarAsfaltadoSector({
-    required double minLat,
-    required double minLon,
-    required double maxLat,
-    required double maxLon,
-    required double budgetSoles,
-    int maxProjects = 60,
-  }) {
-    final int capSel = maxProjects.clamp(1, 256);
-    const int capGeo = 512 * 1024;
-    final pSel = calloc<MotorPavingSelection>(capSel);
-    final pGeo = calloc<ffi.Uint8>(capGeo);
-    final pStats = calloc<MotorPavingStats>(1);
-    try {
-      raw.motorOptimizarAsfaltadoSector(
-        _ptr,
-        minLat,
-        minLon,
-        maxLat,
-        maxLon,
-        budgetSoles,
-        maxProjects,
-        pSel,
-        capSel,
-        pGeo.cast<Utf8>(),
-        capGeo,
-        pStats,
-      );
-      final s = pStats.ref;
-      final k = s.numSelected.clamp(0, capSel);
-      final sel = <PavingSelectionOutput>[];
-      for (int i = 0; i < k; i++) {
-        sel.add(PavingSelectionOutput(
-          projectId: pSel[i].projectId,
-          jironName: decodeFixedCString(pSel[i].jironName, 96),
-          lengthM: pSel[i].lengthM,
-          costSoles: pSel[i].costSoles,
-          impactScore: pSel[i].impactScore,
-          fraction: pSel[i].fraction,
-          edgeCount: pSel[i].edgeCount,
-        ));
-      }
-      final String gj = s.geojsonLen > 0
-          ? pGeo.cast<Utf8>().toDartString()
-          : '{"type":"FeatureCollection","features":[]}';
-      return PavingBudgetOutput(
-        ok: s.ok != 0,
-        budgetSoles: s.budgetSoles,
-        usedBudgetSoles: s.usedBudgetSoles,
-        totalImpact: s.totalImpact,
-        fractionalUpperBound: s.fractionalUpperBound,
-        totalLengthM: s.totalLengthM,
-        totalCandidates: s.totalCandidates,
-        computeTimeUs: s.computeTimeUs,
-        selected: sel,
-        geoJson: gj,
-      );
-    } finally {
-      calloc.free(pSel);
-      calloc.free(pGeo);
-      calloc.free(pStats);
-    }
-  }
 
   AlternativeRouteOutput calcularRutaAlternativa({
     required StopProjectionInput origin,
@@ -1576,35 +1140,6 @@ class RoutingEngineIsolate {
             engine.fijarAlgoritmoRuteo(args['mode'] as int);
             hostPort.send(<Object?>[id, true, true]);
             break;
-          case 'mochila':
-            final rawItems = (args['items'] as List).map((e) {
-              final m = (e as Map).cast<String, Object?>();
-              return CargoItemInput(
-                itemId: m['id'] as int,
-                weightKg: m['w'] as double,
-                value: m['v'] as double,
-              );
-            }).toList();
-            final ko = engine.optimizarCargaMochila(
-              items: rawItems,
-              capacityKg: args['cap'] as double,
-              fractional: args['frac'] as bool,
-            );
-            hostPort.send(<Object?>[
-              id,
-              true,
-              <String, Object?>{
-                'frac': ko.fractional,
-                'w': ko.totalWeightKg,
-                'v': ko.totalValue,
-                'us': ko.computeTimeUs,
-                'alg': ko.algorithmCode,
-                'sel': ko.selected
-                    .map((s) => <Object?>[s.itemId, s.fraction, s.usedWeightKg, s.gainedValue])
-                    .toList(),
-              },
-            ]);
-            break;
           case 'analizarGeoJson':
             final rep = engine.analizarGeoJsonCatastro(
               args['input'] as String,
@@ -1639,10 +1174,15 @@ class RoutingEngineIsolate {
             ]);
             break;
           case 'buscarPrefijo':
+            final hasRef = args['hasRef'] == true;
+            final refPt = hasRef
+                ? LatLng((args['refLat'] as num).toDouble(), (args['refLon'] as num).toDouble())
+                : null;
             final br = engine.buscarPrefijo(
               args['query'] as String,
               kindMask: args['mask'] as int,
               limit: args['limit'] as int,
+              puntoReferencia: refPt,
             );
             hostPort.send(<Object?>[
               id,
@@ -1686,7 +1226,11 @@ class RoutingEngineIsolate {
             ]);
             break;
           case 'centroJiron':
-            final cj = engine.centroJiron(args['jiron'] as String);
+            final hasRefJ = args['hasRef'] == true;
+            final refPtJ = hasRefJ
+                ? LatLng((args['refLat'] as num).toDouble(), (args['refLon'] as num).toDouble())
+                : null;
+            final cj = engine.centroJiron(args['jiron'] as String, puntoReferencia: refPtJ);
             hostPort.send(<Object?>[
               id,
               true,
@@ -1713,132 +1257,6 @@ class RoutingEngineIsolate {
               maxItems: args['maxItems'] as int,
             );
             hostPort.send(<Object?>[id, true, gj]);
-            break;
-          case 'prepararCch':
-            final cs = engine.prepararCch(
-              modeMask: args['mask'] as int,
-              optimizeTime: args['optimizeTime'] as bool,
-            );
-            hostPort.send(<Object?>[id, true, _packCchStats(cs)]);
-            break;
-          case 'cchStats':
-            final cs = engine.obtenerEstadisticasCch();
-            hostPort.send(<Object?>[id, true, _packCchStats(cs)]);
-            break;
-          case 'mstSector':
-            final mst = engine.calcularMstSector(
-              minLat: args['minLat'] as double,
-              minLon: args['minLon'] as double,
-              maxLat: args['maxLat'] as double,
-              maxLon: args['maxLon'] as double,
-              maxEdges: args['maxEdges'] as int,
-              usePrim: args['usePrim'] as bool,
-              costPerM: args['costPerM'] as double,
-            );
-            hostPort.send(<Object?>[
-              id,
-              true,
-              <String, Object?>{
-                'ok': mst.ok,
-                'alg': mst.algorithmCode,
-                'nodes': mst.nodesCovered,
-                'edges': mst.edgesSelected,
-                'cands': mst.candidateEdges,
-                'comp': mst.components,
-                'len': mst.totalLengthM,
-                'orig': mst.originalLengthM,
-                'cost': mst.estimatedCostSoles,
-                'us': mst.computeTimeUs,
-                'geo': mst.geoJson,
-              },
-            ]);
-            break;
-          case 'rutaEnergetica':
-            final oM = (args['origin'] as Map).cast<String, Object?>();
-            final tM = (args['target'] as Map).cast<String, Object?>();
-            final er = engine.calcularRutaEnergetica(
-              origin: StopProjectionInput(
-                stopId: oM['stopId'] as int,
-                nodeExt: oM['nodeExt'] as int,
-                edgeId: oM['edgeId'] as int,
-                fractionT: oM['fractionT'] as double,
-                lat: oM['lat'] as double,
-                lon: oM['lon'] as double,
-              ),
-              target: StopProjectionInput(
-                stopId: tM['stopId'] as int,
-                nodeExt: tM['nodeExt'] as int,
-                edgeId: tM['edgeId'] as int,
-                fractionT: tM['fractionT'] as double,
-                lat: tM['lat'] as double,
-                lon: tM['lon'] as double,
-              ),
-              modeMask: args['mask'] as int,
-              massKg: args['massKg'] as double,
-              regenEfficiency: args['regen'] as double,
-              useSpfa: args['useSpfa'] as bool,
-            );
-            final flat = <double>[];
-            for (final pt in er.polilinea) {
-              flat.add(pt.latitude);
-              flat.add(pt.longitude);
-            }
-            hostPort.send(<Object?>[
-              id,
-              true,
-              <String, Object?>{
-                'found': er.found,
-                'negCycle': er.negativeCycleDetected,
-                'wh': er.totalEnergyWh,
-                'regenWh': er.regenRecoveredWh,
-                'dist': er.totalDistanceM,
-                'gain': er.elevationGainM,
-                'loss': er.elevationLossM,
-                'negEdges': er.negativeEdgesTraversed,
-                'relax': er.relaxations,
-                'iter': er.iterations,
-                'subN': er.subgraphNodes,
-                'us': er.computeTimeUs,
-                'camino': er.camino,
-                'poly': flat,
-              },
-            ]);
-            break;
-          case 'asfaltadoSector':
-            final pb = engine.optimizarAsfaltadoSector(
-              minLat: args['minLat'] as double,
-              minLon: args['minLon'] as double,
-              maxLat: args['maxLat'] as double,
-              maxLon: args['maxLon'] as double,
-              budgetSoles: args['budget'] as double,
-              maxProjects: args['maxProj'] as int,
-            );
-            hostPort.send(<Object?>[
-              id,
-              true,
-              <String, Object?>{
-                'ok': pb.ok,
-                'budget': pb.budgetSoles,
-                'used': pb.usedBudgetSoles,
-                'impact': pb.totalImpact,
-                'lp': pb.fractionalUpperBound,
-                'len': pb.totalLengthM,
-                'cands': pb.totalCandidates,
-                'us': pb.computeTimeUs,
-                'geo': pb.geoJson,
-                'sel': pb.selected
-                    .map((s) => <Object?>[
-                          s.projectId,
-                          s.jironName,
-                          s.lengthM,
-                          s.costSoles,
-                          s.impactScore,
-                          s.fraction,
-                          s.edgeCount,
-                        ])
-                    .toList(),
-              },
-            ]);
             break;
           case 'rutaAlternativa':
             final oA = (args['origin'] as Map).cast<String, Object?>();
@@ -1948,16 +1366,6 @@ class RoutingEngineIsolate {
       }
     });
   }
-
-  static Map<String, Object?> _packCchStats(CchStatsOutput c) => <String, Object?>{
-        'ready': c.ready,
-        'nodes': c.numNodes,
-        'edges': c.cchEdges,
-        'height': c.elimTreeHeight,
-        'topoMs': c.topologyBuildMs,
-        'customMs': c.customizationMs,
-        'ver': c.customizedDeltaVersion,
-      };
 
   static Map<String, Object?> _packReport(CadastreAnalyzeOutput r) => <String, Object?>{
         'ok': r.ok,

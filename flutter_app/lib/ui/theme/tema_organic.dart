@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Controlador global de tema (Oscuro estilo Organic Maps por defecto, con cambio en vivo a Claro).
-final ValueNotifier<ThemeMode> controladorTemaApp = ValueNotifier<ThemeMode>(ThemeMode.dark);
+/// Controlador global de tema (Claro por defecto, con cambio en vivo a Oscuro y Satélite).
+final ValueNotifier<ThemeMode> controladorTemaApp = ValueNotifier<ThemeMode>(ThemeMode.light);
 
 void alternarTemaApp() {
   controladorTemaApp.value =

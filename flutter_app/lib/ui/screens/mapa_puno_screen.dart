@@ -7,15 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/branding/app_assets.dart';
 import '../../core/geo_utils.dart';
 import '../../core/gestor_mapa_offline.dart';
 import '../../core/grafo_vial_puno.dart';
 import '../../core/servicio_brujula.dart';
 import '../../core/servicio_ubicacion.dart';
-import '../../features/cargo/cargo_optimizer_sheet.dart';
 import '../../features/diagnostics/diagnostics_widgets.dart';
 import '../../features/municipal/municipal_controller.dart';
-import '../../features/municipal/municipal_engineering_sheet.dart';
 import '../../features/navigation/navigation_session_controller.dart';
 import '../../features/navigation/voice_guidance_service.dart';
 import '../../features/pois/poi_image_cache_service.dart';
@@ -99,6 +98,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
   Timer? _debounceCamara;
   Timer? _debouncePois;
   GeoBounds _boundsVisiblesCache = GeoBounds.punoRegion;
+  LatLng _centroCamaraCache = _centroPuno;
   double _zoomActualCache = 14.8;
 
   late final PoiRepository _poiRepo;
@@ -375,10 +375,12 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
     // Permitir tocar un lugar/servicio (POI) visible para abrir su tarjeta flotante
     if (_modoOperacion == ModoOperacion.conductor && !_grafo.modoRepartidor && _zoomActualCache >= 12.8) {
-      final poi = await _poiRepo.buscarMasCercano(
-        latLng,
-        radioMetros: _toleranciaMetros(22.0),
-      );
+      final poi = _poisVisibles.isNotEmpty
+          ? _buscarPoiVisibleEnToque(latLng)
+          : await _poiRepo.buscarMasCercano(
+              latLng,
+              radioMetros: _toleranciaMetros(18.0),
+            );
       if (!mounted) return;
       if (poi != null) {
         setState(() => _poiSeleccionado = poi);
@@ -672,7 +674,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
   void _verificarYMostrarAlertaInalcanzables() {
     if (_grafo.rutaResultado.tieneInalcanzables) {
-      _mostrarNotificacionMapa('Destino inalcanzable por bloqueos viales', esAlerta: true);
+      final msg = _grafo.totalBloqueosActivos > 0
+          ? 'Destino inalcanzable por bloqueos viales'
+          : 'Vía sin acceso vehicular directo para este modo';
+      _mostrarNotificacionMapa(msg, esAlerta: true);
     }
   }
 
@@ -734,13 +739,27 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       );
   }
 
+  LatLng _obtenerPuntoReferencia() {
+    final gps = _lecturaGpsActual?.posicion;
+    if (gps != null && ServicioUbicacion.estaEnRegionPuno(gps)) {
+      return gps;
+    }
+    try {
+      return _viewport?.center ?? _centroCamaraCache;
+    } catch (_) {
+      return _centroCamaraCache;
+    }
+  }
+
   Future<void> _abrirBuscador({bool modoAgregarParada = false}) async {
+    final puntoRef = _obtenerPuntoReferencia();
     final res = await Navigator.of(context).push<ResultadoBusquedaPuno>(
       MaterialPageRoute(
         builder: (_) => BuscadorPunoScreen(
           grafo: _grafo,
           modoAgregarParadaDirecto: modoAgregarParada,
           poiRepository: _poiRepo,
+          puntoReferencia: puntoRef,
         ),
       ),
     );
@@ -784,7 +803,11 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         break;
       case AccionBusqueda.centrarJiron:
         if (res.jiron != null) {
-          await _centrarEnJironAsync(res.jiron!, puntoSugerido: res.hit?.punto);
+          await _centrarEnJironAsync(
+            res.jiron!,
+            puntoSugerido: res.hit?.punto,
+            puntoReferencia: puntoRef,
+          );
         }
         break;
       case AccionBusqueda.centrarPunto:
@@ -799,8 +822,16 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     }
   }
 
-  Future<void> _centrarEnJironAsync(String jiron, {LatLng? puntoSugerido}) async {
-    final centro = puntoSugerido ?? await _grafo.centroDeJironAsync(jiron);
+  Future<void> _centrarEnJironAsync(
+    String jiron, {
+    LatLng? puntoSugerido,
+    LatLng? puntoReferencia,
+  }) async {
+    final centro = puntoSugerido ??
+        await _grafo.centroDeJironAsync(
+          jiron,
+          puntoReferencia: puntoReferencia ?? _obtenerPuntoReferencia(),
+        );
     if (!mounted) return;
     if (centro != null) {
       _moverCamaraSegura(centro, 16.2);
@@ -814,6 +845,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
 
   void _moverCamaraSegura(LatLng destino, double zoom) {
     final clampedZoom = zoom.clamp(_minZoomPeru, _maxZoomPuno);
+    _centroCamaraCache = destino;
     _zoomActualCache = clampedZoom;
     _viewport?.moveTo(destino, clampedZoom);
   }
@@ -1048,6 +1080,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       _navController.marcarCamaraCentrada(false);
     }
     _boundsVisiblesCache = bounds;
+    _centroCamaraCache = center;
     _zoomActualCache = zoom;
     _camaraTick.value++;
     _debouncePois?.cancel();
@@ -1056,7 +1089,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       unawaited(_refrescarPoisVisibles());
       unawaited(_grafo.refrescarOnewayBboxAsync(
         _boundsVisiblesCache,
-        habilitar: _zoomActualCache >= 14.8,
+        habilitar: _zoomActualCache >= 15.8,
       ));
     });
     if (_mostrarMallaVial || _mostrarNodosGrafo) {
@@ -1078,7 +1111,10 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       return;
     }
     if (_grafo.rutaResultado.tieneInalcanzables && _grafo.puntosPolilineaActiva.isEmpty) {
-      _mostrarNotificacionMapa('Destino inalcanzable por bloqueos viales', esAlerta: true);
+      final msg = _grafo.totalBloqueosActivos > 0
+          ? 'Destino inalcanzable por bloqueos viales'
+          : 'Vía sin acceso vehicular directo para este modo';
+      _mostrarNotificacionMapa(msg, esAlerta: true);
       return;
     }
 
@@ -1117,6 +1153,35 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       pitch: 0.0,
     ));
     _animarHojaA(0.48);
+  }
+
+  void _marcarParadaEntregada(int id) {
+    _grafo.marcarParadaEntregada(id);
+    if (_grafo.entregasSeleccionadas.isEmpty) {
+      if (_navegacionActiva) {
+        _salirNavegacionActiva();
+      }
+      final retornoActivado = _grafo.activarRutaRegresoAlOrigen();
+      if (retornoActivado) {
+        _mostrarNotificacionMapa(
+          'Todas las entregas completadas ✓ · Ruta más corta de regreso al origen',
+          esAlerta: false,
+        );
+      } else {
+        _mostrarNotificacionMapa('Todas las entregas completadas ✓', esAlerta: false);
+      }
+    } else if (_navegacionActiva) {
+      _navController.actualizarRutaRecalculada(
+        ruta: _grafo.rutaResultado,
+        modo: _modoTransporte,
+        polilineaActiva: _grafo.puntosPolilineaActiva,
+        instruccionesActivas: _grafo.instruccionesActivas,
+        distanciaOverride: _grafo.distanciaActiva,
+        duracionOverrideSegs: _grafo.duracionActivaSegundos,
+      );
+    } else {
+      _mostrarNotificacionMapa('Parada entregada ✓', esAlerta: false);
+    }
   }
 
   void _reportarBloqueoRapidoEnNavegacion() {
@@ -1165,49 +1230,91 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         onSeleccionarArchivoCatastro: _seleccionarArchivoCatastro,
         onImportarCatastroGeoJson: _importarCatastroGeoJsonEjemplo,
         onCentrarCapaCatastro: _centrarCapaCatastro,
-        onAbrirIngenieriaMunicipal: _abrirIngenieriaMunicipal,
-      ),
-    );
-  }
-
-  void _abrirOptimizadorCarga() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => CargoOptimizerSheet(grafo: _grafo),
-    );
-  }
-
-  void _abrirIngenieriaMunicipal() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => MunicipalEngineeringSheet(
-        grafo: _grafo,
-        boundsVisibles: _boundsVisiblesCache,
       ),
     );
   }
 
   Future<void> _refrescarPoisVisibles() async {
     if (!_poiRepo.estaInicializado) return;
-    if (_zoomActualCache < 12.6) {
+    if (_zoomActualCache < 13.0) {
       if (_poisVisibles.isNotEmpty && mounted) {
         setState(() => _poisVisibles = const []);
       }
       return;
     }
-    final minImp = _zoomActualCache < 14.5 ? 4 : 2;
-    final maxCount = _zoomActualCache < 14.5 ? 50 : 130;
-    final lista = await _poiRepo.consultarEnLimites(
+    final int minImp;
+    final int maxCount;
+    final int maxColegios;
+    final bool ocultarIniciales;
+    if (_zoomActualCache < 15.0) {
+      minImp = 4;
+      maxCount = 36;
+      maxColegios = 0;
+      ocultarIniciales = true;
+    } else if (_zoomActualCache < 16.4) {
+      minImp = 3;
+      maxCount = 90;
+      maxColegios = 5;
+      ocultarIniciales = true;
+    } else {
+      minImp = 2;
+      maxCount = 85;
+      maxColegios = 12;
+      ocultarIniciales = false;
+    }
+    final crudos = await _poiRepo.consultarEnLimites(
       _boundsVisiblesCache,
       minImportance: minImp,
       limit: maxCount,
     );
     if (!mounted) return;
-    setState(() => _poisVisibles = lista);
+
+    final seleccionadoId = _poiSeleccionado?.id;
+    final filtrados = <PoiPlace>[];
+    int colegiosCont = 0;
+    for (final poi in crudos) {
+      final esSel = seleccionadoId != null && poi.id == seleccionadoId;
+      if (!esSel && poi.category == PoiCategoria.colegio) {
+        if (ocultarIniciales && poi.subcategory.toLowerCase() == 'kindergarten') {
+          continue;
+        }
+        if (colegiosCont >= maxColegios) continue;
+        colegiosCont++;
+      }
+      filtrados.add(poi);
+    }
+    setState(() => _poisVisibles = filtrados);
+  }
+
+  /// Selecciona estrictamente el ícono POI visible más cercano al toque en pantalla.
+  PoiPlace? _buscarPoiVisibleEnToque(LatLng latLng) {
+    if (_poisVisibles.isEmpty) return null;
+    final tapPx = _viewport?.toScreenLocation(latLng);
+    if (tapPx != null) {
+      PoiPlace? mejor;
+      double mejorPx = 28.0;
+      for (final poi in _poisVisibles) {
+        final pPx = _viewport?.toScreenLocation(poi.punto);
+        if (pPx == null) continue;
+        final dPx = (tapPx - pPx).distance;
+        if (dPx <= mejorPx) {
+          mejorPx = dPx;
+          mejor = poi;
+        }
+      }
+      return mejor;
+    }
+
+    PoiPlace? mejor;
+    double mejorDist = _toleranciaMetros(22.0);
+    for (final poi in _poisVisibles) {
+      final d = distanciaHaversine(latLng, poi.punto);
+      if (d <= mejorDist) {
+        mejorDist = d;
+        mejor = poi;
+      }
+    }
+    return mejor;
   }
 
   Future<void> _navegarAPoi(
@@ -1226,6 +1333,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       poi.punto,
       tolEsquinaM: 35.0,
       tolCalleM: 90.0,
+      etiquetaPersonalizada: poi.name,
     );
     if (!mounted) return;
     if (idDestino == null) {
@@ -1242,6 +1350,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         centroOrigen,
         tolEsquinaM: 45.0,
         tolCalleM: 120.0,
+        etiquetaPersonalizada: _lecturaGpsActual != null ? 'Mi ubicación GPS' : 'Centro de Puno',
       );
       if (idOrigen != null && idOrigen != idDestino) {
         _grafo.fijarOrigen(idOrigen);
@@ -1363,9 +1472,29 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Menú PunoMaps',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+              Row(
+                children: [
+                  AppBranding.buildLogo(size: 32),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Menú PunoMaps',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textoPrincipal),
+                        ),
+                        Text(
+                          AppBranding.tagline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: p.textoSecundario),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               StatefulBuilder(
@@ -1378,7 +1507,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                     style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal),
                   ),
                   subtitle: Text(
-                    'Optimiza rutas con 2..N paradas respetando vías de un sentido',
+                    'Ordena múltiples entregas respetando sentidos viales',
                     style: TextStyle(fontSize: 12, color: p.textoSecundario),
                   ),
                   value: _grafo.modoRepartidor,
@@ -1398,17 +1527,6 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                   },
                 ),
               ),
-              if (_grafo.modoRepartidor)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.inventory_2_outlined, color: p.acentoRuta),
-                  title: Text('Optimizador de Carga (Mochila)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                  subtitle: Text('Calcula capacidad óptima para reparto', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _abrirOptimizadorCarga();
-                  },
-                ),
               Divider(color: p.divisor),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1449,19 +1567,9 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.analytics_outlined, color: p.acentoPrimario),
-                title: Text('Ingeniería Municipal (MST / EV / Asfaltado)', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Herramientas de planificación y algoritmos avanzados', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _abrirIngenieriaMunicipal();
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.tune_rounded, color: p.textoSecundario),
-                title: Text('Telemetría y Demos de Algoritmos', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
-                subtitle: Text('Benchmark A*, CCH, R-Tree, B+Tree y demostraciones', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
+                title: Text('Diagnóstico y Demos', style: TextStyle(fontWeight: FontWeight.w700, color: p.textoPrincipal)),
+                subtitle: Text('Escenarios de demostración y métricas del motor', style: TextStyle(fontSize: 12, color: p.textoSecundario)),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _abrirMenuDemostracion();
@@ -1625,6 +1733,8 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         esquinasBloqueadas: _grafo.esquinasBloqueadas,
         modoRepartidor: _grafo.modoRepartidor,
         entregasCompletadas: _grafo.entregasCompletadas,
+        enRutaRegresoOrigen: _grafo.enRutaRegresoOrigen,
+        origenInicialReparto: _grafo.origenInicialReparto,
         ubicacionGps: _navController.activa && _navController.enSimulacion
             ? (_navController.posicionActual ?? _lecturaGpsActual?.posicion)
             : _lecturaGpsActual?.posicion,
@@ -1642,9 +1752,6 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
       mascaraCatastroPolygon: _grafo.mascaraCatastroPolygon,
       mallaDebugGeoJson: _grafo.mallaDebugGeoJson,
       nodosDebugGeoJson: _grafo.nodosDebugGeoJson,
-      mstGeoJson: _grafo.mstGeoJson,
-      asfaltadoGeoJson: _grafo.asfaltadoGeoJson,
-      energiaGeoJson: _grafo.energiaGeoJson,
       poisGeoJson: MapStyleBuilder.construirPoisGeoJson(
         _poisVisibles,
         poiSeleccionadoId: _poiSeleccionado?.id,
@@ -1882,25 +1989,14 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                       },
                       onReportarBloqueoRapido: _reportarBloqueoRapidoEnNavegacion,
                       onSalir: _salirNavegacionActiva,
-                      onMarcarParadaEntregada: _grafo.modoRepartidor && _grafo.entregasSeleccionadas.isNotEmpty
+                      onMarcarParadaEntregada: _grafo.modoRepartidor &&
+                              !_grafo.enRutaRegresoOrigen &&
+                              _grafo.entregasSeleccionadas.isNotEmpty
                           ? () {
                               final sigId = _grafo.rutaResultado.ordenEntregas.isNotEmpty
                                   ? _grafo.rutaResultado.ordenEntregas.first
                                   : _grafo.entregasSeleccionadas.first;
-                              _grafo.marcarParadaEntregada(sigId);
-                              if (_grafo.entregasSeleccionadas.isEmpty) {
-                                _salirNavegacionActiva();
-                                _mostrarNotificacionMapa('Todas las entregas completadas ✓', esAlerta: false);
-                              } else {
-                                _navController.actualizarRutaRecalculada(
-                                  ruta: _grafo.rutaResultado,
-                                  modo: _modoTransporte,
-                                  polilineaActiva: _grafo.puntosPolilineaActiva,
-                                  instruccionesActivas: _grafo.instruccionesActivas,
-                                  distanciaOverride: _grafo.distanciaActiva,
-                                  duracionOverrideSegs: _grafo.duracionActivaSegundos,
-                                );
-                              }
+                              _marcarParadaEntregada(sigId);
                             }
                           : null,
                       onToggleVoz: () {
@@ -2001,18 +2097,20 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                 onTap: () => _abrirBuscador(modoAgregarParada: false),
                                 child: Container(
                                   height: 50,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(28),
                                     border: Border.all(color: p.divisor),
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(Icons.search_rounded, color: p.acentoPrimario, size: 22),
-                                      const SizedBox(width: 10),
+                                      AppBranding.buildLogo(size: 26),
+                                      const SizedBox(width: 8),
+                                      Icon(Icons.search_rounded, color: p.acentoPrimario, size: 20),
+                                      const SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
-                                          'Buscar lugares o calles en Puno',
+                                          'Buscar en Puno, Juliaca, Azángaro...',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -2028,7 +2126,49 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
+                          Material(
+                            color: p.fondoHoja,
+                            elevation: 8,
+                            borderRadius: BorderRadius.circular(25),
+                            child: InkWell(
+                              key: const Key('btn_modo_repartidor'),
+                              borderRadius: BorderRadius.circular(25),
+                              onTap: () {
+                                setState(() {
+                                  _modoOperacion = ModoOperacion.conductor;
+                                  _herramientaMunicipal = HerramientaMunicipal.ninguna;
+                                  _poiSeleccionado = null;
+                                });
+                                _grafo.fijarModoRepartidor(true);
+                                _animarHojaA(0.48);
+                              },
+                              child: Container(
+                                height: 50,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(25),
+                                  border: Border.all(color: p.acentoRuta.withValues(alpha: 0.65)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.local_shipping_rounded, color: p.acentoRuta, size: 19),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      'Reparto',
+                                      style: TextStyle(
+                                        color: p.textoPrincipal,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Material(
                             color: p.fondoHoja,
                             elevation: 8,
@@ -2115,6 +2255,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                           onLimpiarRuta: () {
                                             setState(() => _navegacionActiva = false);
                                             _grafo.limpiarRuta();
+                                            _grafo.fijarModoRepartidor(false);
                                           },
                                           onAbrirAgregarParada: () => _abrirBuscador(modoAgregarParada: true),
                                           onAbrirMenuDemostracion: _abrirMenuDemostracion,
@@ -2129,21 +2270,19 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                             }
                                           },
                                           onUsarMiUbicacionComoOrigen: _usarMiUbicacionComoOrigen,
-                                          onAbrirOptimizadorCarga: _abrirOptimizadorCarga,
                                           navegacionActiva: _navegacionActiva,
                                           modoRepartidor: _grafo.modoRepartidor,
+                                          enRutaRegresoOrigen: _grafo.enRutaRegresoOrigen,
                                           onModoRepartidorChanged: (v) {
                                             _grafo.fijarModoRepartidor(v);
                                           },
                                           entregasCompletadas: _grafo.entregasCompletadas,
-                                          onMarcarEntregada: (id) {
-                                            _grafo.marcarParadaEntregada(id);
-                                            _mostrarNotificacionMapa('Parada entregada ✓', esAlerta: false);
-                                          },
+                                          onMarcarEntregada: _marcarParadaEntregada,
                                           usarRutaAlternativa: _grafo.usarRutaAlternativa,
                                           onSeleccionarRutaAlternativa: (alt) {
                                             _grafo.seleccionarRutaAlternativa(alt);
                                           },
+                                          bloqueosActivos: _grafo.totalBloqueosActivos,
                                         )
                                       else
                                         PanelMunicipal(
@@ -2168,9 +2307,16 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                             _verificarYMostrarAlertaInalcanzables();
                                           },
                                           onRestablecerBloqueos: _grafo.restablecerTodosLosBloqueos,
-                                          onCentrarJiron: (j) => _centrarEnJironAsync(j),
-                                          onBuscarJironesAsync: (q, lim) =>
-                                              _grafo.buscarEnPunoAsync(q, kindMask: 1, limit: lim),
+                                          onCentrarJiron: (j) => _centrarEnJironAsync(
+                                            j,
+                                            puntoReferencia: _obtenerPuntoReferencia(),
+                                          ),
+                                          onBuscarJironesAsync: (q, lim) => _grafo.buscarEnPunoAsync(
+                                            q,
+                                            kindMask: 1,
+                                            limit: lim,
+                                            puntoReferencia: _obtenerPuntoReferencia(),
+                                          ),
                                           actualizacionCatastroDisponible: _grafo.actualizacionCatastroDisponible,
                                           versionCatastroLocal: _grafo.versionCatastroLocal,
                                           onAplicarActualizacionCatastro: () async {
@@ -2181,9 +2327,6 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                           },
                                           onEliminarCalleManual: _grafo.eliminarCalleManual,
                                           onDeshacer: _grafo.deshacerUltimoDibujo,
-                                          onAbrirIngenieriaMunicipal: _abrirIngenieriaMunicipal,
-                                          tieneOverlaysIngenieria: _grafo.tieneOverlaysIngenieria,
-                                          onLimpiarOverlaysIngenieria: _grafo.limpiarOverlaysIngenieria,
                                         ),
                                     ],
                                   ),
@@ -2229,22 +2372,32 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
                                     ],
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: ElevatedButton.icon(
-                                        onPressed: _iniciarNavegacionCallePorCalle,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: p.acentoRuta,
-                                          foregroundColor: Colors.white,
-                                          elevation: 2,
-                                          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                        ),
-                                        icon: const Icon(Icons.navigation_rounded, size: 17),
-                                        label: const Text(
-                                          'INICIO',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.4),
-                                        ),
+                                      child: Builder(
+                                        builder: (_) {
+                                          final puedeIniciarRuta = _grafo.entregasSeleccionadas.isNotEmpty &&
+                                              _grafo.puntosPolilineaActiva.length >= 2 &&
+                                              _grafo.distanciaActiva > 0;
+                                          return ElevatedButton.icon(
+                                            key: const Key('btn_iniciar_navegacion'),
+                                            onPressed: puedeIniciarRuta ? _iniciarNavegacionCallePorCalle : null,
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: p.acentoRuta,
+                                              foregroundColor: Colors.white,
+                                              disabledBackgroundColor: p.superficieElevada,
+                                              disabledForegroundColor: p.textoSecundario.withValues(alpha: 0.55),
+                                              elevation: puedeIniciarRuta ? 2 : 0,
+                                              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                            ),
+                                            icon: const Icon(Icons.navigation_rounded, size: 17),
+                                            label: const Text(
+                                              'INICIO',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.4),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ),
                                   ],

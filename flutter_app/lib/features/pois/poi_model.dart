@@ -74,6 +74,82 @@ class PoiPlace {
 
   bool get esInspeccionLibre => id < 0;
 
+  bool get esAlojamiento {
+    final sub = subcategory.trim().toLowerCase();
+    return sub == 'hotel' ||
+        sub == 'hostel' ||
+        sub == 'guest_house' ||
+        sub == 'motel' ||
+        sub == 'apartment';
+  }
+
+  String get etiquetaVisible {
+    final sub = subcategory.trim().toLowerCase();
+    return switch (category) {
+      PoiCategoria.turismo => switch (sub) {
+          'hotel' => 'Hotel',
+          'hostel' || 'guest_house' || 'motel' || 'apartment' => 'Hostal',
+          'place_of_worship' => 'Iglesia',
+          'viewpoint' => 'Mirador',
+          'museum' => 'Museo',
+          'archaeological_site' || 'ruins' => 'Sitio arqueológico',
+          'monument' || 'memorial' => 'Monumento',
+          _ => 'Turismo',
+        },
+      PoiCategoria.servicio => switch (sub) {
+          'bank' || 'atm' => 'Banco',
+          'police' => 'Comisaría',
+          'townhall' => 'Municipalidad',
+          'courthouse' => 'Poder Judicial',
+          'post_office' => 'Correo',
+          _ => 'Servicio',
+        },
+      PoiCategoria.restaurante => switch (sub) {
+          'cafe' => 'Cafetería',
+          'fast_food' => 'Comida rápida',
+          _ => 'Restaurante',
+        },
+      PoiCategoria.colegio => sub == 'kindergarten' ? 'Inicial' : 'Colegio',
+      PoiCategoria.universidad => sub == 'college' ? 'Instituto' : 'Universidad',
+      PoiCategoria.mercado => switch (sub) {
+          'supermarket' => 'Supermercado',
+          'mall' || 'department_store' => 'Centro comercial',
+          _ => 'Mercado',
+        },
+      PoiCategoria.hospital => sub == 'clinic' ? 'Clínica' : 'Hospital',
+      PoiCategoria.transporte => switch (sub) {
+          'aerodrome' => 'Aeropuerto',
+          'ferry_terminal' => 'Puerto',
+          _ => 'Terminal',
+        },
+      _ => category.etiqueta,
+    };
+  }
+
+  IconData get iconoVisible {
+    final sub = subcategory.trim().toLowerCase();
+    return switch (category) {
+      PoiCategoria.turismo => switch (sub) {
+          'hotel' || 'hostel' || 'guest_house' || 'motel' || 'apartment' => Icons.hotel_rounded,
+          'place_of_worship' => Icons.church_rounded,
+          'viewpoint' => Icons.landscape_rounded,
+          'museum' => Icons.museum_rounded,
+          'archaeological_site' || 'ruins' || 'monument' || 'memorial' =>
+            Icons.account_balance_rounded,
+          _ => category.icono,
+        },
+      PoiCategoria.servicio => switch (sub) {
+          'bank' || 'atm' => Icons.account_balance_rounded,
+          'police' => Icons.local_police_rounded,
+          'townhall' => Icons.location_city_rounded,
+          _ => category.icono,
+        },
+      PoiCategoria.restaurante =>
+        sub == 'cafe' ? Icons.local_cafe_rounded : category.icono,
+      _ => category.icono,
+    };
+  }
+
   /// ID exacto del sprite HD registrado en MapLibre (`poi_<categoria>`).
   String get spriteIconId {
     final sub = subcategory.trim().toLowerCase();
@@ -82,7 +158,8 @@ class PoiPlace {
       PoiCategoria.farmacia => 'poi_farmacia',
       PoiCategoria.restaurante => 'poi_restaurante',
       PoiCategoria.mercado => 'poi_mercado',
-      PoiCategoria.universidad || PoiCategoria.colegio => 'poi_educacion',
+      PoiCategoria.universidad => 'poi_universidad',
+      PoiCategoria.colegio => 'poi_colegio',
       PoiCategoria.grifo => 'poi_grifo',
       PoiCategoria.transporte => 'poi_transporte',
       PoiCategoria.plaza => 'poi_parque',

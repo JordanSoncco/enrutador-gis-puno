@@ -117,15 +117,9 @@ class RutaResultado {
   }
 
   String get solverEtiqueta => switch (solverCode) {
-        2 => 'A* Bidireccional',
-        3 => 'A* + Held-Karp',
-        4 => 'A* + SA+2-opt',
-        5 => 'Dijkstra + Voraz',
-        6 => 'CCH',
-        7 => 'CCH + Held-Karp',
-        8 => 'CCH + SA+2-opt',
-        9 => 'Bellman-Ford Energético',
-        _ => 'Dijkstra CSR',
+        2 => 'Dijkstra + SA 2-opt',
+        3 => 'Dijkstra + TSP Voraz',
+        _ => 'Dijkstra Min-Heap',
       };
 
   bool get esVacio => camino.isEmpty;

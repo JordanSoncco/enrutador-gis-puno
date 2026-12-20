@@ -66,7 +66,7 @@ void main() {
     expect(mFeatures.length, 2);
   });
 
-  test('estilos vectoriales oscuro y claro incluyen capas symbol de calles y POIs', () {
+  test('estilos vectoriales oscuro, claro y satelite incluyen capas symbol de calles y omiten pois_label duplicado', () {
     for (final path in const [
       'assets/styles/puno_vector_dark.json',
       'assets/styles/puno_vector_light.json',
@@ -85,12 +85,18 @@ void main() {
         expect(layout['symbol-placement'], 'line');
       }
 
-      expect(byId['pois_label'], isNotNull);
+      expect(byId['pois_label'], isNull);
       expect(byId['peru_dept_borders'], isNotNull);
       expect(byId['peru_dept_labels'], isNotNull);
       expect(byId['osm_road_major_casing'], isNotNull);
       expect(byId['osm_road_highway_casing'], isNotNull);
     }
+
+    final satJson =
+        jsonDecode(File('assets/styles/puno_vector_satellite.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final satLayers = (satJson['layers'] as List).cast<Map<String, dynamic>>();
+    expect(satLayers.any((l) => l['id'] == 'pois_label'), isFalse);
   });
 
   test('ServicioUbicacion valida poligono real de Puno vs ciudades fuera de Puno', () {

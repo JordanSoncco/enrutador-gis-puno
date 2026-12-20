@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:latlong2/latlong.dart';
+
 import '../../core/engine/routing_isolate.dart';
 import '../../core/grafo_vial_puno.dart';
 
@@ -14,21 +16,37 @@ class PunoSearchService {
     String query, {
     int kindMask = 7,
     int limit = 30,
+    LatLng? puntoReferencia,
   }) =>
-      grafo.buscarEnPunoAsync(query, kindMask: kindMask, limit: limit);
+      grafo.buscarEnPunoAsync(
+        query,
+        kindMask: kindMask,
+        limit: limit,
+        puntoReferencia: puntoReferencia,
+      );
 
   void programarBusqueda(
     String query, {
     int kindMask = 7,
     int limit = 30,
+    LatLng? puntoReferencia,
     Duration delay = const Duration(milliseconds: 80),
     required void Function(SearchBatchResult result) onResults,
   }) {
     _debounce?.cancel();
     _debounce = Timer(delay, () async {
-      final res = await buscar(query, kindMask: kindMask, limit: limit);
+      final res = await buscar(
+        query,
+        kindMask: kindMask,
+        limit: limit,
+        puntoReferencia: puntoReferencia,
+      );
       onResults(res);
     });
+  }
+
+  void cancelarPendiente() {
+    _debounce?.cancel();
   }
 
   Future<bool> verificarCodigoCatastralBloom(String codCat) {

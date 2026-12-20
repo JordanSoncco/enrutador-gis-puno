@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre/maplibre.dart';
 
+import '../core/branding/app_assets.dart';
 import '../core/geo_utils.dart';
 import 'map_sprite_generator.dart';
 import 'map_style_builder.dart';
@@ -59,9 +60,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcRoute = 'puno_route_src';
   static const String _srcPreview = 'puno_preview_src';
   static const String _srcStops = 'puno_stops_src';
-  static const String _srcMst = 'puno_mst_src';
-  static const String _srcPaving = 'puno_paving_src';
-  static const String _srcEnergy = 'puno_energy_src';
   static const String _srcPois = 'puno_pois_src';
   static const String _srcOneway = 'puno_oneway_src';
 
@@ -72,9 +70,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrCadastreLabel = 'cadastre_streets_label';
   static const String _lyrBlockedCasing = 'blocked_streets_casing';
   static const String _lyrBlocked = 'blocked_streets_layer';
-  static const String _lyrMst = 'mst_layer';
-  static const String _lyrPaving = 'paving_layer';
-  static const String _lyrEnergy = 'energy_layer';
   static const String _lyrAltRouteCasing = 'alt_route_casing_layer';
   static const String _lyrAltRoute = 'alt_route_line_layer';
   static const String _lyrRouteCasing = 'route_casing_layer';
@@ -177,18 +172,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       data: GeoJsonData.json(c.marcadoresGeoJson),
     ));
     await style.sources.add(GeoJsonSource.data(
-      id: _srcMst,
-      data: GeoJsonData.text(c.mstGeoJson),
-    ));
-    await style.sources.add(GeoJsonSource.data(
-      id: _srcPaving,
-      data: GeoJsonData.text(c.asfaltadoGeoJson),
-    ));
-    await style.sources.add(GeoJsonSource.data(
-      id: _srcEnergy,
-      data: GeoJsonData.text(c.energiaGeoJson),
-    ));
-    await style.sources.add(GeoJsonSource.data(
       id: _srcPois,
       data: GeoJsonData.json(c.poisGeoJson),
     ));
@@ -197,42 +180,57 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       data: GeoJsonData.text(c.onewayGeoJson),
     ));
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrDebugMesh,
-      sourceId: _srcDebugMesh,
-      visible: c.mostrarMalla,
-      color: const Literal(Color(0xFF3B82F6)),
-      opacity: const Literal(0.45),
-      width: const Literal(1.8),
-    ));
+    final belowLabels =
+        style.layers['osm_road_minor_label'] != null ? 'osm_road_minor_label' : null;
 
-    await style.layers.add(CircleStyleLayer(
-      id: _lyrDebugNodes,
-      sourceId: _srcDebugNodes,
-      visible: c.mostrarNodos,
-      radius: const Literal(3.2),
-      color: const Literal(Color(0xFF059669)),
-      strokeColor: const Literal(Colors.white),
-      strokeWidth: const Literal(1.0),
-    ));
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrDebugMesh,
+        sourceId: _srcDebugMesh,
+        visible: c.mostrarMalla,
+        color: const Literal(Color(0xFF3B82F6)),
+        opacity: const Literal(0.45),
+        width: const Literal(1.8),
+      ),
+      belowLayerId: belowLabels,
+    );
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrCadastreCasing,
-      sourceId: _srcCadastre,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFFFFFFFF)),
-      opacity: const Literal(0.75),
-      width: const Literal(7.2),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrCadastre,
-      sourceId: _srcCadastre,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF9333EA)),
-      width: const Literal(4.8),
-    ));
+    await style.layers.add(
+      CircleStyleLayer(
+        id: _lyrDebugNodes,
+        sourceId: _srcDebugNodes,
+        visible: c.mostrarNodos,
+        radius: const Literal(3.2),
+        color: const Literal(Color(0xFF059669)),
+        strokeColor: const Literal(Colors.white),
+        strokeWidth: const Literal(1.0),
+      ),
+      belowLayerId: belowLabels,
+    );
+
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrCadastreCasing,
+        sourceId: _srcCadastre,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFFFFFFFF)),
+        opacity: const Literal(0.75),
+        width: const Literal(7.2),
+      ),
+      belowLayerId: belowLabels,
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrCadastre,
+        sourceId: _srcCadastre,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFF9333EA)),
+        width: const Literal(4.8),
+      ),
+      belowLayerId: belowLabels,
+    );
     await style.layers.add(SymbolStyleLayer(
       id: _lyrCadastreLabel,
       sourceId: _srcCadastre,
@@ -249,89 +247,85 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       textHaloWidth: const Literal(1.5),
     ));
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrBlockedCasing,
-      sourceId: _srcBlocked,
-      cap: const Literal(LineCap.round),
-      color: const Literal(Color(0x66000000)),
-      width: const Literal(8.5),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrBlocked,
-      sourceId: _srcBlocked,
-      cap: const Literal(LineCap.round),
-      color: const Literal(Color(0xFFFF1744)),
-      width: const Literal(5.4),
-    ));
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrBlockedCasing,
+        sourceId: _srcBlocked,
+        cap: const Literal(LineCap.round),
+        color: const Literal(Color(0x66000000)),
+        width: const Literal(8.5),
+      ),
+      belowLayerId: belowLabels,
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrBlocked,
+        sourceId: _srcBlocked,
+        cap: const Literal(LineCap.round),
+        color: const Literal(Color(0xFFFF1744)),
+        width: const Literal(5.4),
+      ),
+      belowLayerId: belowLabels,
+    );
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrMst,
-      sourceId: _srcMst,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF06B6D4)),
-      width: const Literal(4.6),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrPaving,
-      sourceId: _srcPaving,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFFF59E0B)),
-      width: const Literal(5.2),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrEnergy,
-      sourceId: _srcEnergy,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF84CC16)),
-      width: const Literal(5.0),
-    ));
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrAltRouteCasing,
+        sourceId: _srcAltRoute,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFF334155)),
+        opacity: const Literal(0.75),
+        width: const Literal(8.0),
+      ),
+      belowLayerId: belowLabels,
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrAltRoute,
+        sourceId: _srcAltRoute,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFF94A3B8)),
+        opacity: const Literal(0.88),
+        width: const Literal(4.8),
+      ),
+      belowLayerId: belowLabels,
+    );
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrAltRouteCasing,
-      sourceId: _srcAltRoute,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF334155)),
-      opacity: const Literal(0.75),
-      width: const Literal(8.0),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrAltRoute,
-      sourceId: _srcAltRoute,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF94A3B8)),
-      opacity: const Literal(0.88),
-      width: const Literal(4.8),
-    ));
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrRouteCasing,
+        sourceId: _srcRoute,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFF065F46)),
+        width: const Literal(9.5),
+      ),
+      belowLayerId: belowLabels,
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrRoute,
+        sourceId: _srcRoute,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFF10B981)),
+        width: const Literal(6.0),
+      ),
+      belowLayerId: belowLabels,
+    );
 
-    await style.layers.add(LineStyleLayer(
-      id: _lyrRouteCasing,
-      sourceId: _srcRoute,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF065F46)),
-      width: const Literal(9.5),
-    ));
-    await style.layers.add(LineStyleLayer(
-      id: _lyrRoute,
-      sourceId: _srcRoute,
-      cap: const Literal(LineCap.round),
-      join: const Literal(LineJoin.round),
-      color: const Literal(Color(0xFF10B981)),
-      width: const Literal(6.0),
-    ));
-
-    await style.layers.add(LineStyleLayer(
-      id: _lyrPreview,
-      sourceId: _srcPreview,
-      cap: const Literal(LineCap.round),
-      color: const Literal(Color(0xFFF59E0B)),
-      width: const Literal(5.0),
-    ));
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrPreview,
+        sourceId: _srcPreview,
+        cap: const Literal(LineCap.round),
+        color: const Literal(Color(0xFFF59E0B)),
+        width: const Literal(5.0),
+      ),
+      belowLayerId: belowLabels,
+    );
 
     await style.layers.add(CircleStyleLayer(
       id: _lyrStopsHalo,
@@ -381,19 +375,22 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     ));
 
     final modoClaroOverlay = _estiloEfectivo == EstiloMapa.claro;
-    await style.layers.add(SymbolStyleLayer(
-      id: _lyrOnewayArrows,
-      sourceId: _srcOneway,
-      minZoom: 15.0,
-      placement: const Literal(SymbolPlacement.line),
-      spacing: const Literal(55.0),
-      iconImage: const Literal(MapSpriteGenerator.arrowSpriteId),
-      iconSize: const Literal(1.0),
-      iconRotationAlignment: const Literal(IconRotationAlignment.map),
-      iconKeepUpright: const Literal(false),
-      iconAllowOverlap: const Literal(false),
-      iconIgnorePlacement: const Literal(false),
-    ));
+    await style.layers.add(
+      SymbolStyleLayer(
+        id: _lyrOnewayArrows,
+        sourceId: _srcOneway,
+        minZoom: 15.8,
+        placement: const Literal(SymbolPlacement.line),
+        spacing: const Literal(115.0),
+        iconImage: const Literal(MapSpriteGenerator.arrowSpriteId),
+        iconSize: const Literal(0.82),
+        iconRotationAlignment: const Literal(IconRotationAlignment.map),
+        iconKeepUpright: const Literal(false),
+        iconAllowOverlap: const Literal(false),
+        iconIgnorePlacement: const Literal(false),
+      ),
+      belowLayerId: belowLabels,
+    );
     await style.layers.add(SymbolStyleLayer(
       id: _lyrPoisSymbol,
       sourceId: _srcPois,
@@ -426,9 +423,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
       await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));
-      await style.sources.updateGeoJsonData(_srcMst, GeoJsonData.text(c.mstGeoJson));
-      await style.sources.updateGeoJsonData(_srcPaving, GeoJsonData.text(c.asfaltadoGeoJson));
-      await style.sources.updateGeoJsonData(_srcEnergy, GeoJsonData.text(c.energiaGeoJson));
       await style.sources.updateGeoJsonData(
         _srcDebugMesh,
         GeoJsonData.text(c.mostrarMalla ? c.mallaDebugGeoJson : MapStyleBuilder.vacioFeatureCollectionJson),
@@ -475,8 +469,30 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     final jsonStr = _styleJson;
     if (jsonStr == null) {
       return ColoredBox(
-        color: widget.esOscuro ? const Color(0xFF14181F) : const Color(0xFFE2E8F0),
-        child: const Center(child: CircularProgressIndicator()),
+        color: widget.esOscuro ? const Color(0xFF14181F) : const Color(0xFFF1F5F9),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppBranding.buildLogo(size: 56),
+              const SizedBox(height: 12),
+              Text(
+                AppBranding.appName,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: widget.esOscuro ? const Color(0xFFE8EAED) : const Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            ],
+          ),
+        ),
       );
     }
 

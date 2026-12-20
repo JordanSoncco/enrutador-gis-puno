@@ -53,6 +53,10 @@ void main() {
     );
     expect(centroPuno, isNotEmpty);
 
+    final capachica = await repo.buscar(query: 'Paradero Capachica', limit: 5);
+    expect(capachica.any((p) => p.name == 'Paradero a Capachica'), isTrue);
+    expect(capachica.any((p) => p.name == 'Bus to Capachica'), isFalse);
+
     await repo.cerrar();
   });
 

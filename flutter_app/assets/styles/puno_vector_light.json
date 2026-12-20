@@ -40,8 +40,21 @@
       "source": "peru_macro",
       "source-layer": "water",
       "maxzoom": 9,
+      "filter": ["==", ["geometry-type"], "Polygon"],
       "paint": {
         "fill-color": "#93C5FD"
+      }
+    },
+    {
+      "id": "peru_macro_water_line",
+      "type": "line",
+      "source": "peru_macro",
+      "source-layer": "water",
+      "maxzoom": 9,
+      "filter": ["==", ["geometry-type"], "LineString"],
+      "paint": {
+        "line-color": "#60A5FA",
+        "line-width": 1.0
       }
     },
     {
@@ -52,7 +65,7 @@
       "maxzoom": 8.5,
       "filter": ["in", ["get", "kind"], ["literal", ["highway", "major_road"]]],
       "paint": {
-        "line-color": "#F59E0B",
+        "line-color": "#D9B06A",
         "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.7, 8, 2.0]
       }
     },
@@ -74,9 +87,9 @@
       "filter": ["==", ["get", "kind"], "dept_poly"],
       "maxzoom": 11,
       "paint": {
-        "line-color": "#64748B",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.5],
-        "line-opacity": 0.65
+        "line-color": "#475569",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.3, 9, 2.2],
+        "line-opacity": 0.82
       }
     },
     {
@@ -104,6 +117,7 @@
       "type": "fill",
       "source": "protomaps",
       "source-layer": "water",
+      "filter": ["==", ["geometry-type"], "Polygon"],
       "paint": {
         "fill-color": "#93C5FD"
       }
@@ -137,8 +151,9 @@
       "source": "protomaps",
       "source-layer": "boundaries",
       "paint": {
-        "line-color": "#94A3B8",
-        "line-width": 1.0,
+        "line-color": "#64748B",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.3, 14, 2.1],
+        "line-opacity": 0.8,
         "line-dasharray": [3, 2]
       }
     },
@@ -204,7 +219,7 @@
       "filter": ["==", ["get", "kind"], "major_road"],
       "layout": { "line-cap": "round", "line-join": "round" },
       "paint": {
-        "line-color": "#D97706",
+        "line-color": "#C8A05C",
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.2, 14, 6.4, 18, 13.5]
       }
     },
@@ -217,7 +232,7 @@
       "filter": ["==", ["get", "kind"], "major_road"],
       "layout": { "line-cap": "round", "line-join": "round" },
       "paint": {
-        "line-color": "#FDE68A",
+        "line-color": "#F5E2B3",
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.2, 14, 4.6, 18, 10.5]
       }
     },
@@ -230,7 +245,7 @@
       "filter": ["==", ["get", "kind"], "highway"],
       "layout": { "line-cap": "round", "line-join": "round" },
       "paint": {
-        "line-color": "#B45309",
+        "line-color": "#C8A05C",
         "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 12, 5.2, 16, 10.6]
       }
     },
@@ -243,7 +258,7 @@
       "filter": ["==", ["get", "kind"], "highway"],
       "layout": { "line-cap": "round", "line-join": "round" },
       "paint": {
-        "line-color": "#F59E0B",
+        "line-color": "#E4BA70",
         "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 12, 3.4, 16, 8.0]
       }
     },
@@ -291,24 +306,6 @@
         "text-color": "#0F172A",
         "text-halo-color": "#FFFFFF",
         "text-halo-width": 1.8
-      }
-    },
-    {
-      "id": "pois_label",
-      "type": "symbol",
-      "source": "protomaps",
-      "source-layer": "pois",
-      "minzoom": 14.5,
-      "layout": {
-        "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": 10.5,
-        "text-max-width": 9
-      },
-      "paint": {
-        "text-color": "#1D4ED8",
-        "text-halo-color": "#FFFFFF",
-        "text-halo-width": 1.4
       }
     },
     {

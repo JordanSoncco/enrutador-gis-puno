@@ -35,9 +35,6 @@ class PanelMunicipal extends StatefulWidget {
   final VoidCallback onAplicarActualizacionCatastro;
   final void Function(CalleEdge calle)? onEliminarCalleManual;
   final VoidCallback? onDeshacer;
-  final VoidCallback? onAbrirIngenieriaMunicipal;
-  final bool tieneOverlaysIngenieria;
-  final VoidCallback? onLimpiarOverlaysIngenieria;
 
   const PanelMunicipal({
     super.key,
@@ -60,9 +57,6 @@ class PanelMunicipal extends StatefulWidget {
     required this.onAplicarActualizacionCatastro,
     this.onEliminarCalleManual,
     this.onDeshacer,
-    this.onAbrirIngenieriaMunicipal,
-    this.tieneOverlaysIngenieria = false,
-    this.onLimpiarOverlaysIngenieria,
   });
 
   @override
@@ -75,19 +69,18 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
   int _limiteVisible = 15;
   Timer? _debounce;
   List<String> _jironesFiltrados = const [];
-  double _ultimaConsultaUs = 0.0;
 
   @override
   void initState() {
     super.initState();
-    _ejecutarBusquedaJirones('');
   }
 
   @override
   void didUpdateWidget(covariant PanelMunicipal oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.jirones.length != widget.jirones.length ||
-        oldWidget.jironesBloqueados.length != widget.jironesBloqueados.length) {
+    if (_queryJiron.trim().isNotEmpty &&
+        (oldWidget.jirones.length != widget.jirones.length ||
+            oldWidget.jironesBloqueados.length != widget.jironesBloqueados.length)) {
       _ejecutarBusquedaJirones(_queryJiron);
     }
   }
@@ -100,20 +93,35 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
   }
 
   Future<void> _ejecutarBusquedaJirones(String q) async {
-    final res = await widget.onBuscarJironesAsync(q, _limiteVisible + 15);
+    final cleanQ = q.trim();
+    if (cleanQ.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _jironesFiltrados = const [];
+      });
+      return;
+    }
+    final res = await widget.onBuscarJironesAsync(cleanQ, _limiteVisible + 15);
     if (!mounted) return;
     setState(() {
       _jironesFiltrados = res.hits.map((h) => h.nombre).toList();
-      _ultimaConsultaUs = res.queryUs;
     });
   }
 
   void _onQueryChanged(String v) {
+    _debounce?.cancel();
+    if (v.trim().isEmpty) {
+      setState(() {
+        _queryJiron = '';
+        _limiteVisible = 15;
+        _jironesFiltrados = const [];
+      });
+      return;
+    }
     setState(() {
       _queryJiron = v;
       _limiteVisible = 15;
     });
-    _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 55), () => _ejecutarBusquedaJirones(v));
   }
 
@@ -256,40 +264,6 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
           ],
         ),
 
-        if (widget.onAbrirIngenieriaMunicipal != null) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: widget.onAbrirIngenieriaMunicipal,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: p.acentoPrimario,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.engineering_rounded, size: 18),
-                  label: const Text(
-                    'Ingeniería Municipal (MST • Asfaltado • Energía)',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-              if (widget.tieneOverlaysIngenieria && widget.onLimpiarOverlaysIngenieria != null) ...[
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  tooltip: 'Limpiar capas de ingeniería',
-                  onPressed: widget.onLimpiarOverlaysIngenieria,
-                  icon: Icon(Icons.layers_clear_rounded, size: 18, color: p.rojoBloqueo),
-                ),
-              ],
-            ],
-          ),
-        ],
-
         // Resumen de bloqueos activos
         if (totalBloqueos > 0) ...[
           const SizedBox(height: 12),
@@ -405,7 +379,11 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
 
         // 4. Buscador C++ B+Tree de jirones integrado en el flujo de la hoja
         Text(
-          'BUSCADOR B+TREE DE JIRONES (${jironesOrdenados.length} • ${_ultimaConsultaUs.toStringAsFixed(1)} µs)',
+          _queryJiron.trim().isEmpty
+              ? (widget.jironesBloqueados.isNotEmpty
+                  ? 'JIRONES CERRADOS ACTIVOS (${widget.jironesBloqueados.length})'
+                  : 'BUSCADOR DE CALLES Y AVENIDAS')
+              : 'CALLES Y AVENIDAS (${jironesOrdenados.length})',
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w800,
@@ -419,7 +397,7 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
           onChanged: _onQueryChanged,
           style: TextStyle(fontSize: 13.5, color: p.textoPrincipal),
           decoration: InputDecoration(
-            hintText: 'Filtrar jirones y códigos en B+Tree (ej. Bolívar, Lima)...',
+            hintText: 'Buscar calle o avenida (ej. Bolívar, Lima)...',
             hintStyle: TextStyle(fontSize: 12.5, color: p.textoSecundario),
             prefixIcon: Icon(Icons.search_rounded, size: 19, color: p.acentoPrimario),
             suffixIcon: _queryJiron.isNotEmpty
@@ -446,65 +424,100 @@ class _PanelMunicipalState extends State<PanelMunicipal> {
         ),
         const SizedBox(height: 8),
 
-        // Lista fluida integrada en el scroll principal del DraggableScrollableSheet
-        Container(
-          decoration: BoxDecoration(
-            color: p.superficie,
+        // Lista limpia: con filtro vacío muestra solo jirones bloqueados activos + guía breve
+        Material(
+          color: p.superficie,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: p.divisor),
+            side: BorderSide(color: p.divisor),
           ),
-          child: jironesOrdenados.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Center(
-                    child: Text(
-                      'No se encontraron jirones para "$_queryJiron".',
-                      style: TextStyle(fontSize: 12.5, color: p.textoSecundario),
-                    ),
-                  ),
-                )
-              : Column(
+          clipBehavior: Clip.antiAlias,
+          child: _queryJiron.trim().isEmpty
+              ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (int i = 0; i < cantidadAMostrar; i++) ...[
-                      if (i > 0) Divider(color: p.divisor, height: 1),
-                      _FilaJironSwitch(
-                        jiron: jironesOrdenados[i],
-                        bloqueado:
-                            widget.jironesBloqueados.contains(jironesOrdenados[i]),
-                        paleta: p,
-                        onCentrar: () => widget.onCentrarJiron(jironesOrdenados[i]),
-                        onToggle: (val) =>
-                            widget.onToggleBloqueoJiron(jironesOrdenados[i], val),
-                      ),
-                    ],
-                    if (jironesOrdenados.length > cantidadAMostrar) ...[
-                      Divider(color: p.divisor, height: 1),
-                      InkWell(
-                        onTap: () {
-                          setState(() => _limiteVisible += 25);
-                          _ejecutarBusquedaJirones(_queryJiron);
-                        },
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(12),
+                    if (widget.jironesBloqueados.isNotEmpty) ...[
+                      for (final entry in (widget.jironesBloqueados.toList()..sort()).asMap().entries) ...[
+                        if (entry.key > 0) Divider(color: p.divisor, height: 1),
+                        _FilaJironSwitch(
+                          jiron: entry.value,
+                          bloqueado: true,
+                          paleta: p,
+                          onCentrar: () => widget.onCentrarJiron(entry.value),
+                          onToggle: (val) => widget.onToggleBloqueoJiron(entry.value, val),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Center(
+                      ],
+                      Divider(color: p.divisor, height: 1),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded, size: 17, color: p.textoSecundario),
+                          const SizedBox(width: 8),
+                          Expanded(
                             child: Text(
-                              'Mostrar más jirones (${jironesOrdenados.length - cantidadAMostrar} restantes)',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: p.acentoPrimario,
+                              'Escribe el nombre de un jirón o avenida para buscarlo y gestionar cierres viales.',
+                              style: TextStyle(fontSize: 12, color: p.textoSecundario),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : (jironesOrdenados.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Center(
+                        child: Text(
+                          'No se encontraron jirones para "$_queryJiron".',
+                          style: TextStyle(fontSize: 12.5, color: p.textoSecundario),
+                        ),
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < cantidadAMostrar; i++) ...[
+                          if (i > 0) Divider(color: p.divisor, height: 1),
+                          _FilaJironSwitch(
+                            jiron: jironesOrdenados[i],
+                            bloqueado:
+                                widget.jironesBloqueados.contains(jironesOrdenados[i]),
+                            paleta: p,
+                            onCentrar: () => widget.onCentrarJiron(jironesOrdenados[i]),
+                            onToggle: (val) =>
+                                widget.onToggleBloqueoJiron(jironesOrdenados[i], val),
+                          ),
+                        ],
+                        if (jironesOrdenados.length > cantidadAMostrar) ...[
+                          Divider(color: p.divisor, height: 1),
+                          InkWell(
+                            onTap: () {
+                              setState(() => _limiteVisible += 25);
+                              _ejecutarBusquedaJirones(_queryJiron);
+                            },
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(12),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Center(
+                                child: Text(
+                                  'Mostrar más jirones (${jironesOrdenados.length - cantidadAMostrar} restantes)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.acentoPrimario,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                        ],
+                      ],
+                    )),
         ),
       ],
     );

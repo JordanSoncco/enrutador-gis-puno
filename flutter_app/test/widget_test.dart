@@ -51,6 +51,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => controladorTemaApp.value = ThemeMode.light);
+
+    expect(controladorTemaApp.value, ThemeMode.light);
 
     final grafo = GrafoVialPuno();
     grafo.parsearGeoJsonEnMemoria(_miniGeoJson, esCatastro: false);
@@ -87,12 +90,12 @@ void main() {
 
     alternarTemaApp();
     await tester.pumpAndSettle();
-    expect(controladorTemaApp.value, ThemeMode.light);
+    expect(controladorTemaApp.value, ThemeMode.dark);
     expect(tester.takeException(), isNull);
 
     alternarTemaApp();
     await tester.pumpAndSettle();
-    expect(controladorTemaApp.value, ThemeMode.dark);
+    expect(controladorTemaApp.value, ThemeMode.light);
     expect(tester.takeException(), isNull);
 
     ServicioUbicacion.fijarProveedorPrueba(_ProveedorGpsFalso());

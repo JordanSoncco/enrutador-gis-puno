@@ -574,7 +574,12 @@ class NativeRoutingBindings {
       final u = camino[i];
       final v = camino[i + 1];
       final calle = _resolverArista(u, v, indiceCalles);
-      final nombre = calle?.nombreJiron ?? 'Vía Local';
+      final rawNombre = calle?.nombreJiron.trim() ?? '';
+      final nombre = (rawNombre.isEmpty ||
+              rawNombre.toLowerCase() == 'vía local puno' ||
+              rawNombre.toLowerCase() == 'via local puno')
+          ? 'Vía local'
+          : rawNombre;
       final dist = calle?.metros ?? 0.0;
       final clase = calle?.clase ?? 6;
 

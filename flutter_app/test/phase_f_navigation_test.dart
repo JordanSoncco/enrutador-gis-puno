@@ -57,7 +57,7 @@ void main() {
     await voz.evaluarYAnunciar(indicePaso: 0, paso: paso, distanciaMetros: 100.0);
     await voz.evaluarYAnunciar(indicePaso: 0, paso: paso, distanciaMetros: 95.0);
     expect(hablados.length, 1);
-    expect(hablados.first.toLowerCase(), contains('jr. puno'));
+    expect(hablados.first.toLowerCase(), contains('jirón puno'));
 
     await voz.evaluarYAnunciar(indicePaso: 0, paso: paso, distanciaMetros: 20.0);
     await voz.evaluarYAnunciar(indicePaso: 0, paso: paso, distanciaMetros: 12.0);
@@ -66,6 +66,40 @@ void main() {
     voz.setSilenciado(true);
     await voz.anunciarLlegada();
     expect(hablados.length, 2);
+  });
+
+  test('VoiceGuidanceService.normalizarTextoParaVoz expande abreviaturas viales peruanas sin corromper palabras', () {
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Gira a la derecha en Jr. Vilcapaza'),
+      'Gira a la derecha en Jirón Vilcapaza',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Continúa por Jr Lima'),
+      'Continúa por Jirón Lima',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Sigue por Av. El Sol y luego Av La Torre'),
+      'Sigue por Avenida El Sol y luego Avenida La Torre',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Entra a Psje. Choquehuanca, Pje. Lima y Psj. Los Incas'),
+      'Entra a Pasaje Choquehuanca, Pasaje Lima y Pasaje Los Incas',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Avanza por Prol. El Sol hacia Urb. Villa del Lago'),
+      'Avanza por Prolongación El Sol hacia Urbanización Villa del Lago',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Gira en Ca. Arequipa rumbo a C.P. Jayllihuaya'),
+      'Gira en Calle Arequipa rumbo a Centro Poblado Jayllihuaya',
+    );
+    expect(
+      VoiceGuidanceService.normalizarTextoParaVoz('Lote N° 12, Casa Nº45, I.E. No. 73001, Puerta Nro. 8'),
+      'Lote número 12, Casa número 45, I.E. número 73001, Puerta número 8',
+    );
+    const fraseNormal =
+        'No gires en la Avenida hacia Casa Urbana ni Camino de Prolongación en Jirón Puno.';
+    expect(VoiceGuidanceService.normalizarTextoParaVoz(fraseNormal), fraseNormal);
   });
 
   test('NavigationSessionController avanza maniobras, detecta desvio >35m y simula recorrido', () async {

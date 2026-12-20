@@ -113,18 +113,72 @@ class VoiceGuidanceService {
     await _hablar('Has llegado a tu destino.');
   }
 
+  static final List<(RegExp, String)> _reglasVoz = <(RegExp, String)>[
+    (
+      RegExp(r'(?<![\p{L}\p{N}])C\.\s*P\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Centro Poblado',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])Jr\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Jirón',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])Av\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Avenida',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])(?:Psje|Pje|Psj)\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Pasaje',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])Prol\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Prolongación',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])Urb\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Urbanización',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])Ca\.(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'Calle',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])N[°º]\.?\s*(?=\d)', caseSensitive: false, unicode: true),
+      'número ',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])N[°º]\.?(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'número',
+    ),
+    (
+      RegExp(r'(?<![\p{L}\p{N}])(?:No\.|Nro\.?)(?=$|[\s,;:\)\]])', caseSensitive: false, unicode: true),
+      'número',
+    ),
+  ];
+
+  /// Expande abreviaturas viales peruanas para que el motor TTS las pronuncie correctamente
+  /// (por ejemplo, `"Jr. Vilcapaza"` → `"Jirón Vilcapaza"` en lugar de `"junior"`).
+  static String normalizarTextoParaVoz(String texto) {
+    var resultado = texto;
+    for (final (patron, reemplazo) in _reglasVoz) {
+      resultado = resultado.replaceAll(patron, reemplazo);
+    }
+    return resultado.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
+  }
+
   Future<void> _hablar(String texto) async {
-    if (_silenciado || texto.trim().isEmpty) return;
+    final textoVoz = normalizarTextoParaVoz(texto);
+    if (_silenciado || textoVoz.isEmpty) return;
     if (!_inicializado) {
       await inicializar();
     }
     if (_customSpeaker != null) {
-      await _customSpeaker(texto);
+      await _customSpeaker(textoVoz);
       return;
     }
     try {
       await _tts?.stop();
-      await _tts?.speak(texto);
+      await _tts?.speak(textoVoz);
     } catch (e) {
       debugPrint('VoiceGuidanceService: error al reproducir voz ($e)');
     }

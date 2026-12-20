@@ -147,153 +147,6 @@ final class MotorSearchStats extends ffi.Struct {
   external int bplusHeight;
 }
 
-final class MotorCargoItem extends ffi.Struct {
-  @ffi.Int32()
-  external int itemId;
-  @ffi.Double()
-  external double weightKg;
-  @ffi.Double()
-  external double value;
-}
-
-final class MotorCargoSelection extends ffi.Struct {
-  @ffi.Int32()
-  external int itemId;
-  @ffi.Double()
-  external double fraction;
-  @ffi.Double()
-  external double usedWeightKg;
-  @ffi.Double()
-  external double gainedValue;
-}
-
-final class MotorKnapsackStats extends ffi.Struct {
-  @ffi.Int32()
-  external int numSelected;
-  @ffi.Double()
-  external double totalWeightKg;
-  @ffi.Double()
-  external double totalValue;
-  @ffi.Double()
-  external double computeTimeUs;
-  @ffi.Uint32()
-  external int algorithmCode;
-}
-
-final class MotorCchStats extends ffi.Struct {
-  @ffi.Int32()
-  external int ready;
-  @ffi.Uint32()
-  external int numNodes;
-  @ffi.Uint32()
-  external int cchEdges;
-  @ffi.Uint32()
-  external int elimTreeHeight;
-  @ffi.Double()
-  external double topologyBuildMs;
-  @ffi.Double()
-  external double customizationMs;
-  @ffi.Uint64()
-  external int customizedDeltaVersion;
-}
-
-final class MotorMstStats extends ffi.Struct {
-  @ffi.Int32()
-  external int ok;
-  @ffi.Uint32()
-  external int algorithmCode;
-  @ffi.Uint32()
-  external int nodesCovered;
-  @ffi.Uint32()
-  external int edgesSelected;
-  @ffi.Uint32()
-  external int candidateEdges;
-  @ffi.Uint32()
-  external int components;
-  @ffi.Double()
-  external double totalLengthM;
-  @ffi.Double()
-  external double originalLengthM;
-  @ffi.Double()
-  external double estimatedCostSoles;
-  @ffi.Double()
-  external double computeTimeUs;
-  @ffi.Int32()
-  external int geojsonLen;
-}
-
-final class MotorEnergyRouteStats extends ffi.Struct {
-  @ffi.Int32()
-  external int found;
-  @ffi.Int32()
-  external int negativeCycleDetected;
-  @ffi.Double()
-  external double totalEnergyWh;
-  @ffi.Double()
-  external double regenRecoveredWh;
-  @ffi.Double()
-  external double totalDistanceM;
-  @ffi.Double()
-  external double elevationGainM;
-  @ffi.Double()
-  external double elevationLossM;
-  @ffi.Uint32()
-  external int negativeEdgesTraversed;
-  @ffi.Uint32()
-  external int relaxations;
-  @ffi.Uint32()
-  external int iterations;
-  @ffi.Uint32()
-  external int subgraphNodes;
-  @ffi.Double()
-  external double computeTimeUs;
-  @ffi.Int32()
-  external int numCamino;
-  @ffi.Int32()
-  external int numPoly;
-}
-
-final class MotorPavingSelection extends ffi.Struct {
-  @ffi.Int32()
-  external int projectId;
-  @ffi.Double()
-  external double lengthM;
-  @ffi.Double()
-  external double costSoles;
-  @ffi.Double()
-  external double impactScore;
-  @ffi.Double()
-  external double fraction;
-  @ffi.Uint32()
-  external int edgeCount;
-
-  @ffi.Array(96)
-  external ffi.Array<ffi.Uint8> jironName;
-}
-
-final class MotorPavingStats extends ffi.Struct {
-  @ffi.Int32()
-  external int ok;
-  @ffi.Double()
-  external double budgetSoles;
-  @ffi.Double()
-  external double usedBudgetSoles;
-  @ffi.Double()
-  external double totalImpact;
-  @ffi.Double()
-  external double fractionalUpperBound;
-  @ffi.Double()
-  external double totalLengthM;
-  @ffi.Uint32()
-  external int totalCandidates;
-  @ffi.Int32()
-  external int numSelected;
-  @ffi.Double()
-  external double computeTimeUs;
-  @ffi.Int32()
-  external int geojsonLen;
-}
-
 final class MotorManeuverStep extends ffi.Struct {
   @ffi.Uint8()
   external int type;
@@ -529,6 +382,31 @@ typedef MotorBuscarPrefijoDart = int Function(
   ffi.Pointer<ffi.Double>,
 );
 
+typedef _MotorBuscarPrefijoCercaC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<Utf8>,
+  ffi.Int32,
+  ffi.Int32,
+  ffi.Bool,
+  ffi.Double,
+  ffi.Double,
+  ffi.Pointer<MotorSearchHit>,
+  ffi.Int32,
+  ffi.Pointer<ffi.Double>,
+);
+typedef MotorBuscarPrefijoCercaDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<Utf8>,
+  int,
+  int,
+  bool,
+  double,
+  double,
+  ffi.Pointer<MotorSearchHit>,
+  int,
+  ffi.Pointer<ffi.Double>,
+);
+
 typedef _MotorExisteCodigoCatastralBloomC = ffi.Bool Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>);
 typedef MotorExisteCodigoCatastralBloomDart = bool Function(ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>);
 
@@ -541,6 +419,23 @@ typedef _MotorCentroJironC = ffi.Bool Function(
     ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>, ffi.Pointer<ffi.Double>, ffi.Pointer<ffi.Double>);
 typedef MotorCentroJironDart = bool Function(
     ffi.Pointer<ffi.Void>, ffi.Pointer<Utf8>, ffi.Pointer<ffi.Double>, ffi.Pointer<ffi.Double>);
+
+typedef _MotorCentroJironCercaC = ffi.Bool Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<Utf8>,
+    ffi.Bool,
+    ffi.Double,
+    ffi.Double,
+    ffi.Pointer<ffi.Double>,
+    ffi.Pointer<ffi.Double>);
+typedef MotorCentroJironCercaDart = bool Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<Utf8>,
+    bool,
+    double,
+    double,
+    ffi.Pointer<ffi.Double>,
+    ffi.Pointer<ffi.Double>);
 
 typedef _MotorObtenerCoordNodoC = ffi.Bool Function(
     ffi.Pointer<ffi.Void>, ffi.Int32, ffi.Pointer<ffi.Double>, ffi.Pointer<ffi.Double>, ffi.Pointer<Utf8>, ffi.Int32);
@@ -572,136 +467,6 @@ typedef MotorExportarGeoJsonCapaDart = int Function(
 
 typedef _MotorFijarAlgoritmoRuteoC = ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Int32);
 typedef MotorFijarAlgoritmoRuteoDart = void Function(ffi.Pointer<ffi.Void>, int);
-
-typedef _MotorOptimizarCargaMochilaC = ffi.Int32 Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorCargoItem>,
-  ffi.Int32,
-  ffi.Double,
-  ffi.Bool,
-  ffi.Pointer<MotorCargoSelection>,
-  ffi.Int32,
-  ffi.Pointer<MotorKnapsackStats>,
-);
-typedef MotorOptimizarCargaMochilaDart = int Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorCargoItem>,
-  int,
-  double,
-  bool,
-  ffi.Pointer<MotorCargoSelection>,
-  int,
-  ffi.Pointer<MotorKnapsackStats>,
-);
-
-typedef _MotorPrepararCchC = ffi.Bool Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Int32,
-  ffi.Bool,
-  ffi.Pointer<MotorCchStats>,
-);
-typedef MotorPrepararCchDart = bool Function(
-  ffi.Pointer<ffi.Void>,
-  int,
-  bool,
-  ffi.Pointer<MotorCchStats>,
-);
-
-typedef _MotorObtenerEstadisticasCchC = ffi.Bool Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorCchStats>,
-);
-typedef MotorObtenerEstadisticasCchDart = bool Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorCchStats>,
-);
-
-typedef _MotorCalcularMstSectorC = ffi.Int32 Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Double,
-  ffi.Double,
-  ffi.Double,
-  ffi.Double,
-  ffi.Int32,
-  ffi.Bool,
-  ffi.Double,
-  ffi.Pointer<Utf8>,
-  ffi.Int32,
-  ffi.Pointer<MotorMstStats>,
-);
-typedef MotorCalcularMstSectorDart = int Function(
-  ffi.Pointer<ffi.Void>,
-  double,
-  double,
-  double,
-  double,
-  int,
-  bool,
-  double,
-  ffi.Pointer<Utf8>,
-  int,
-  ffi.Pointer<MotorMstStats>,
-);
-
-typedef _MotorCalcularRutaEnergeticaC = ffi.Int32 Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorStopPoint>,
-  ffi.Pointer<MotorStopPoint>,
-  ffi.Int32,
-  ffi.Double,
-  ffi.Double,
-  ffi.Bool,
-  ffi.Pointer<ffi.Int32>,
-  ffi.Int32,
-  ffi.Pointer<ffi.Double>,
-  ffi.Pointer<ffi.Double>,
-  ffi.Int32,
-  ffi.Pointer<MotorEnergyRouteStats>,
-);
-typedef MotorCalcularRutaEnergeticaDart = int Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Pointer<MotorStopPoint>,
-  ffi.Pointer<MotorStopPoint>,
-  int,
-  double,
-  double,
-  bool,
-  ffi.Pointer<ffi.Int32>,
-  int,
-  ffi.Pointer<ffi.Double>,
-  ffi.Pointer<ffi.Double>,
-  int,
-  ffi.Pointer<MotorEnergyRouteStats>,
-);
-
-typedef _MotorOptimizarAsfaltadoSectorC = ffi.Int32 Function(
-  ffi.Pointer<ffi.Void>,
-  ffi.Double,
-  ffi.Double,
-  ffi.Double,
-  ffi.Double,
-  ffi.Double,
-  ffi.Int32,
-  ffi.Pointer<MotorPavingSelection>,
-  ffi.Int32,
-  ffi.Pointer<Utf8>,
-  ffi.Int32,
-  ffi.Pointer<MotorPavingStats>,
-);
-typedef MotorOptimizarAsfaltadoSectorDart = int Function(
-  ffi.Pointer<ffi.Void>,
-  double,
-  double,
-  double,
-  double,
-  double,
-  int,
-  ffi.Pointer<MotorPavingSelection>,
-  int,
-  ffi.Pointer<Utf8>,
-  int,
-  ffi.Pointer<MotorPavingStats>,
-);
 
 typedef _MotorCalcularRutaAlternativaC = ffi.Int32 Function(
   ffi.Pointer<ffi.Void>,
@@ -790,22 +555,16 @@ class RoutingFfiRaw {
   late final MotorObtenerInfoAristaDart motorObtenerInfoArista;
   late final MotorObtenerEstadisticasGrafoDart motorObtenerEstadisticasGrafo;
   late final MotorBuscarPrefijoDart motorBuscarPrefijo;
+  late final MotorBuscarPrefijoCercaDart motorBuscarPrefijoCerca;
   late final MotorExisteCodigoCatastralBloomDart motorExisteCodigoCatastralBloom;
   late final MotorObtenerEstadisticasBusquedaDart motorObtenerEstadisticasBusqueda;
   late final MotorCentroJironDart motorCentroJiron;
+  late final MotorCentroJironCercaDart motorCentroJironCerca;
   late final MotorObtenerCoordNodoDart motorObtenerCoordNodo;
   late final MotorExportarGeoJsonCapaDart motorExportarGeoJsonCapa;
 
-  // v2 Fase 3
+  // v2 configuracion de algoritmo multi-parada
   late final MotorFijarAlgoritmoRuteoDart motorFijarAlgoritmoRuteo;
-  late final MotorOptimizarCargaMochilaDart motorOptimizarCargaMochila;
-
-  // v2 Fase 4
-  late final MotorPrepararCchDart motorPrepararCch;
-  late final MotorObtenerEstadisticasCchDart motorObtenerEstadisticasCch;
-  late final MotorCalcularMstSectorDart motorCalcularMstSector;
-  late final MotorCalcularRutaEnergeticaDart motorCalcularRutaEnergetica;
-  late final MotorOptimizarAsfaltadoSectorDart motorOptimizarAsfaltadoSector;
 
   // v3 Fase B
   late final MotorCalcularRutaAlternativaDart motorCalcularRutaAlternativa;
@@ -861,6 +620,8 @@ class RoutingFfiRaw {
             'motor_obtener_estadisticas_grafo');
     motorBuscarPrefijo = dylib
         .lookupFunction<_MotorBuscarPrefijoC, MotorBuscarPrefijoDart>('motor_buscar_prefijo');
+    motorBuscarPrefijoCerca = dylib
+        .lookupFunction<_MotorBuscarPrefijoCercaC, MotorBuscarPrefijoCercaDart>('motor_buscar_prefijo_cerca');
     motorExisteCodigoCatastralBloom = dylib
         .lookupFunction<_MotorExisteCodigoCatastralBloomC, MotorExisteCodigoCatastralBloomDart>(
             'motor_existe_codigo_catastral_bloom');
@@ -869,6 +630,8 @@ class RoutingFfiRaw {
             'motor_obtener_estadisticas_busqueda');
     motorCentroJiron =
         dylib.lookupFunction<_MotorCentroJironC, MotorCentroJironDart>('motor_centro_jiron');
+    motorCentroJironCerca = dylib
+        .lookupFunction<_MotorCentroJironCercaC, MotorCentroJironCercaDart>('motor_centro_jiron_cerca');
     motorObtenerCoordNodo = dylib
         .lookupFunction<_MotorObtenerCoordNodoC, MotorObtenerCoordNodoDart>(
             'motor_obtener_coord_nodo');
@@ -878,23 +641,6 @@ class RoutingFfiRaw {
     motorFijarAlgoritmoRuteo = dylib
         .lookupFunction<_MotorFijarAlgoritmoRuteoC, MotorFijarAlgoritmoRuteoDart>(
             'motor_fijar_algoritmo_ruteo');
-    motorOptimizarCargaMochila = dylib
-        .lookupFunction<_MotorOptimizarCargaMochilaC, MotorOptimizarCargaMochilaDart>(
-            'motor_optimizar_carga_mochila');
-    motorPrepararCch = dylib
-        .lookupFunction<_MotorPrepararCchC, MotorPrepararCchDart>('motor_preparar_cch');
-    motorObtenerEstadisticasCch = dylib
-        .lookupFunction<_MotorObtenerEstadisticasCchC, MotorObtenerEstadisticasCchDart>(
-            'motor_obtener_estadisticas_cch');
-    motorCalcularMstSector = dylib
-        .lookupFunction<_MotorCalcularMstSectorC, MotorCalcularMstSectorDart>(
-            'motor_calcular_mst_sector');
-    motorCalcularRutaEnergetica = dylib
-        .lookupFunction<_MotorCalcularRutaEnergeticaC, MotorCalcularRutaEnergeticaDart>(
-            'motor_calcular_ruta_energetica');
-    motorOptimizarAsfaltadoSector = dylib
-        .lookupFunction<_MotorOptimizarAsfaltadoSectorC, MotorOptimizarAsfaltadoSectorDart>(
-            'motor_optimizar_asfaltado_sector');
     motorCalcularRutaAlternativa = dylib
         .lookupFunction<_MotorCalcularRutaAlternativaC, MotorCalcularRutaAlternativaDart>(
             'motor_calcular_ruta_alternativa');

@@ -24,7 +24,7 @@ class DriverController {
     if (idNodo == null) {
       return (
         accepted: false,
-        feedback: 'Toca sobre una calle o esquina de Puno para fijar el punto.',
+        feedback: 'Toca sobre una calle o esquina de la Región Puno para fijar el punto.',
       );
     }
 

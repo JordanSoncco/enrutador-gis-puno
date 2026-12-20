@@ -8,17 +8,9 @@ export 'routing_isolate.dart'
     show
         AlternativeRouteOutput,
         CadastreAnalyzeOutput,
-        CargoItemInput,
-        CargoSelectionOutput,
-        CchStatsOutput,
-        EnergyRouteOutput,
         GraphStatsOutput,
-        KnapsackOutput,
         ManeuverStepOutput,
         ModeEtasOutput,
-        MstSectorOutput,
-        PavingBudgetOutput,
-        PavingSelectionOutput,
         ProjectedRouteOutput,
         SearchBatchResult,
         SearchHit,
@@ -274,37 +266,6 @@ class RoutingEngineClient {
     );
   }
 
-  Future<KnapsackOutput> optimizarCargaMochila({
-    required List<CargoItemInput> items,
-    required double capacityKg,
-    required bool fractional,
-  }) async {
-    final m = (await _isolate.call<Map>('mochila', {
-      'items': items
-          .map((e) => <String, Object?>{'id': e.itemId, 'w': e.weightKg, 'v': e.value})
-          .toList(),
-      'cap': capacityKg,
-      'frac': fractional,
-    }))
-        .cast<String, Object?>();
-    final rawSel = (m['sel'] as List).cast<List>();
-    return KnapsackOutput(
-      fractional: m['frac'] as bool,
-      totalWeightKg: m['w'] as double,
-      totalValue: m['v'] as double,
-      computeTimeUs: m['us'] as double,
-      algorithmCode: m['alg'] as int,
-      selected: rawSel
-          .map((r) => CargoSelectionOutput(
-                itemId: r[0] as int,
-                fraction: r[1] as double,
-                usedWeightKg: r[2] as double,
-                gainedValue: r[3] as double,
-              ))
-          .toList(),
-    );
-  }
-
   Future<CadastreAnalyzeOutput> analizarGeoJson(String input, {required bool inline}) async {
     final m = (await _isolate.call<Map>('analizarGeoJson', {
       'input': input,
@@ -347,12 +308,16 @@ class RoutingEngineClient {
     String query, {
     int kindMask = 7,
     int limit = 25,
+    LatLng? puntoReferencia,
   }) async {
     final int myEpoch = ++_searchEpoch;
     final m = (await _isolate.call<Map>('buscarPrefijo', {
       'query': query,
       'mask': kindMask,
       'limit': limit,
+      'hasRef': puntoReferencia != null,
+      'refLat': puntoReferencia?.latitude ?? 0.0,
+      'refLon': puntoReferencia?.longitude ?? 0.0,
     }))
         .cast<String, Object?>();
     if (myEpoch != _searchEpoch) return null;
@@ -386,8 +351,13 @@ class RoutingEngineClient {
     );
   }
 
-  Future<LatLng?> centroJiron(String nombreJiron) async {
-    final raw = await _isolate.call<List?>('centroJiron', {'jiron': nombreJiron});
+  Future<LatLng?> centroJiron(String nombreJiron, {LatLng? puntoReferencia}) async {
+    final raw = await _isolate.call<List?>('centroJiron', {
+      'jiron': nombreJiron,
+      'hasRef': puntoReferencia != null,
+      'refLat': puntoReferencia?.latitude ?? 0.0,
+      'refLon': puntoReferencia?.longitude ?? 0.0,
+    });
     if (raw == null || raw.length < 2) return null;
     return LatLng(raw[0] as double, raw[1] as double);
   }
@@ -418,160 +388,6 @@ class RoutingEngineClient {
         'maxLon': maxLon,
         'maxItems': maxItems,
       });
-
-  Future<CchStatsOutput> prepararCch({int modeMask = 0, bool optimizeTime = false}) async {
-    final m = (await _isolate.call<Map>('prepararCch', {
-      'mask': modeMask,
-      'optimizeTime': optimizeTime,
-    }))
-        .cast<String, Object?>();
-    return _unpackCchStats(m);
-  }
-
-  Future<CchStatsOutput> obtenerEstadisticasCch() async {
-    final m = (await _isolate.call<Map>('cchStats', const {})).cast<String, Object?>();
-    return _unpackCchStats(m);
-  }
-
-  Future<MstSectorOutput> calcularMstSector({
-    required double minLat,
-    required double minLon,
-    required double maxLat,
-    required double maxLon,
-    int maxEdges = 6000,
-    bool usePrim = false,
-    double costPerM = 180.0,
-  }) async {
-    final m = (await _isolate.call<Map>('mstSector', {
-      'minLat': minLat,
-      'minLon': minLon,
-      'maxLat': maxLat,
-      'maxLon': maxLon,
-      'maxEdges': maxEdges,
-      'usePrim': usePrim,
-      'costPerM': costPerM,
-    }))
-        .cast<String, Object?>();
-    return MstSectorOutput(
-      ok: m['ok'] as bool,
-      algorithmCode: m['alg'] as int,
-      nodesCovered: m['nodes'] as int,
-      edgesSelected: m['edges'] as int,
-      candidateEdges: m['cands'] as int,
-      components: m['comp'] as int,
-      totalLengthM: m['len'] as double,
-      originalLengthM: m['orig'] as double,
-      estimatedCostSoles: m['cost'] as double,
-      computeTimeUs: m['us'] as double,
-      geoJson: m['geo'] as String,
-    );
-  }
-
-  Future<EnergyRouteOutput> calcularRutaEnergetica({
-    required StopProjectionInput origin,
-    required StopProjectionInput target,
-    int modeMask = 0,
-    double massKg = 1600.0,
-    double regenEfficiency = 0.65,
-    bool useSpfa = true,
-  }) async {
-    final m = (await _isolate.call<Map>('rutaEnergetica', {
-      'origin': {
-        'stopId': origin.stopId,
-        'nodeExt': origin.nodeExt,
-        'edgeId': origin.edgeId,
-        'fractionT': origin.fractionT,
-        'lat': origin.lat,
-        'lon': origin.lon,
-      },
-      'target': {
-        'stopId': target.stopId,
-        'nodeExt': target.nodeExt,
-        'edgeId': target.edgeId,
-        'fractionT': target.fractionT,
-        'lat': target.lat,
-        'lon': target.lon,
-      },
-      'mask': modeMask,
-      'massKg': massKg,
-      'regen': regenEfficiency,
-      'useSpfa': useSpfa,
-    }))
-        .cast<String, Object?>();
-    final flatPoly = (m['poly'] as List).cast<double>();
-    final poly = <LatLng>[];
-    for (int i = 0; i + 1 < flatPoly.length; i += 2) {
-      poly.add(LatLng(flatPoly[i], flatPoly[i + 1]));
-    }
-    return EnergyRouteOutput(
-      found: m['found'] as bool,
-      negativeCycleDetected: m['negCycle'] as bool,
-      totalEnergyWh: m['wh'] as double,
-      regenRecoveredWh: m['regenWh'] as double,
-      totalDistanceM: m['dist'] as double,
-      elevationGainM: m['gain'] as double,
-      elevationLossM: m['loss'] as double,
-      negativeEdgesTraversed: m['negEdges'] as int,
-      relaxations: m['relax'] as int,
-      iterations: m['iter'] as int,
-      subgraphNodes: m['subN'] as int,
-      computeTimeUs: m['us'] as double,
-      camino: (m['camino'] as List).cast<int>(),
-      polilinea: poly,
-    );
-  }
-
-  Future<PavingBudgetOutput> optimizarAsfaltadoSector({
-    required double minLat,
-    required double minLon,
-    required double maxLat,
-    required double maxLon,
-    required double budgetSoles,
-    int maxProjects = 60,
-  }) async {
-    final m = (await _isolate.call<Map>('asfaltadoSector', {
-      'minLat': minLat,
-      'minLon': minLon,
-      'maxLat': maxLat,
-      'maxLon': maxLon,
-      'budget': budgetSoles,
-      'maxProj': maxProjects,
-    }))
-        .cast<String, Object?>();
-    final rawSel = (m['sel'] as List).cast<List>();
-    return PavingBudgetOutput(
-      ok: m['ok'] as bool,
-      budgetSoles: m['budget'] as double,
-      usedBudgetSoles: m['used'] as double,
-      totalImpact: m['impact'] as double,
-      fractionalUpperBound: m['lp'] as double,
-      totalLengthM: m['len'] as double,
-      totalCandidates: m['cands'] as int,
-      computeTimeUs: m['us'] as double,
-      geoJson: m['geo'] as String,
-      selected: rawSel
-          .map((r) => PavingSelectionOutput(
-                projectId: r[0] as int,
-                jironName: r[1] as String,
-                lengthM: r[2] as double,
-                costSoles: r[3] as double,
-                impactScore: r[4] as double,
-                fraction: r[5] as double,
-                edgeCount: r[6] as int,
-              ))
-          .toList(),
-    );
-  }
-
-  CchStatsOutput _unpackCchStats(Map<String, Object?> m) => CchStatsOutput(
-        ready: m['ready'] as bool,
-        numNodes: m['nodes'] as int,
-        cchEdges: m['edges'] as int,
-        elimTreeHeight: m['height'] as int,
-        topologyBuildMs: m['topoMs'] as double,
-        customizationMs: m['customMs'] as double,
-        customizedDeltaVersion: m['ver'] as int,
-      );
 
   CadastreAnalyzeOutput _unpackReport(Map<String, Object?> m) => CadastreAnalyzeOutput(
         ok: m['ok'] as bool,
