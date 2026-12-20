@@ -16,13 +16,7 @@ add_library(routing_core STATIC
     core/src/prv2_io.cpp
     core/src/cadastre_pipeline.cpp
     core/src/search_index.cpp
-    core/src/astar_bidirectional.cpp
     core/src/tsp_solver.cpp
-    core/src/knapsack_solver.cpp
-    core/src/mst_solver.cpp
-    core/src/bellman_ford_energy.cpp
-    core/src/municipal_analytics.cpp
-    core/src/cch_accelerator.cpp
     core/src/routing_engine.cpp
 )
 set_target_properties(routing_core PROPERTIES POSITION_INDEPENDENT_CODE ON)

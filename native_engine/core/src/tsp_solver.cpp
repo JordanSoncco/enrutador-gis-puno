@@ -1,7 +1,6 @@
 #include "routing_core/tsp_solver.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -90,117 +89,24 @@ void localSearch2OptAndOrOpt(const std::vector<std::vector<double>>& d, std::vec
 TspOutput TspSolver::solve(const std::vector<std::vector<double>>& dist_matrix) {
     if (dist_matrix.size() <= 1) return TspOutput{};
     const std::size_t m = dist_matrix.size() - 1;
-    if (m <= kHeldKarpLimit) {
-        return solveHeldKarp(dist_matrix);
-    }
-    return solveSimulatedAnnealing2Opt(dist_matrix);
-}
-
-TspOutput TspSolver::solveHeldKarp(const std::vector<std::vector<double>>& d) {
-    const auto t0 = std::chrono::steady_clock::now();
-    TspOutput out;
-    out.algorithm_code = SOLVER_ASTAR_HELD_KARP;
-    if (d.size() <= 1) return out;
-
-    const std::size_t m = d.size() - 1;
-    if (m > kHeldKarpLimit) {
-        return solveSimulatedAnnealing2Opt(d);
-    }
-
     if (m == 1) {
-        if (std::isfinite(d[0][1])) {
+        TspOutput out;
+        out.algorithm_code = SOLVER_DIJKSTRA_SA_2OPT;
+        if (std::isfinite(dist_matrix[0][1])) {
             out.order.push_back(1);
-            out.total_cost = d[0][1];
+            out.total_cost = dist_matrix[0][1];
         } else {
             out.unreachable_indices.push_back(1);
         }
-        const auto t1 = std::chrono::steady_clock::now();
-        out.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
         return out;
     }
-
-    const std::uint32_t full_mask = (1u << m) - 1u;
-    const std::size_t num_masks = 1ull << m;
-    std::vector<double> dp(num_masks * m, INF_COST);
-    std::vector<std::uint8_t> parent(num_masks * m, 255);
-
-    for (std::size_t i = 0; i < m; ++i) {
-        if (std::isfinite(d[0][i + 1])) {
-            dp[(1ull << i) * m + i] = d[0][i + 1];
-        }
-    }
-
-    int best_pop = 0;
-    std::uint32_t best_mask = 0;
-    std::size_t best_last = 0;
-    double best_cost = INF_COST;
-
-    for (std::uint32_t mask = 1; mask <= full_mask; ++mask) {
-        const int pop = std::popcount(mask);
-        std::uint32_t m_act = mask;
-        while (m_act) {
-            const std::size_t i = static_cast<std::size_t>(std::countr_zero(m_act));
-            m_act &= (m_act - 1u);
-
-            const double cur_c = dp[static_cast<std::size_t>(mask) * m + i];
-            if (!std::isfinite(cur_c)) continue;
-
-            if (pop > best_pop || (pop == best_pop && cur_c < best_cost)) {
-                best_pop = pop;
-                best_mask = mask;
-                best_last = i;
-                best_cost = cur_c;
-            }
-
-            std::uint32_t rem = full_mask ^ mask;
-            while (rem) {
-                const std::size_t j = static_cast<std::size_t>(std::countr_zero(rem));
-                rem &= (rem - 1u);
-                const double w = d[i + 1][j + 1];
-                if (!std::isfinite(w)) continue;
-                const std::uint32_t nxt_mask = mask | (1u << j);
-                const std::size_t slot = static_cast<std::size_t>(nxt_mask) * m + j;
-                const double cand = cur_c + w;
-                if (cand < dp[slot]) {
-                    dp[slot] = cand;
-                    parent[slot] = static_cast<std::uint8_t>(i);
-                }
-            }
-        }
-    }
-
-    if (best_mask != 0) {
-        std::vector<std::size_t> rev;
-        rev.reserve(static_cast<std::size_t>(best_pop));
-        std::uint32_t cmask = best_mask;
-        std::size_t clast = best_last;
-        while (clast < m) {
-            rev.push_back(clast + 1);
-            const std::uint8_t prev = parent[static_cast<std::size_t>(cmask) * m + clast];
-            cmask ^= (1u << clast);
-            if (prev == 255) break;
-            clast = static_cast<std::size_t>(prev);
-        }
-        std::reverse(rev.begin(), rev.end());
-        out.order = std::move(rev);
-        out.total_cost = best_cost;
-    }
-
-    for (std::size_t i = 0; i < m; ++i) {
-        if ((best_mask & (1u << i)) == 0) {
-            out.unreachable_indices.push_back(i + 1);
-        }
-    }
-
-    const auto t1 = std::chrono::steady_clock::now();
-    out.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
-    return out;
+    return solveSimulatedAnnealing2Opt(dist_matrix);
 }
 
 TspOutput TspSolver::solveSimulatedAnnealing2Opt(const std::vector<std::vector<double>>& d) {
     const auto t0 = std::chrono::steady_clock::now();
     TspOutput out;
-    out.algorithm_code = SOLVER_ASTAR_SA_2OPT;
+    out.algorithm_code = SOLVER_DIJKSTRA_SA_2OPT;
     if (d.size() <= 1) return out;
 
     const std::size_t m = d.size() - 1;

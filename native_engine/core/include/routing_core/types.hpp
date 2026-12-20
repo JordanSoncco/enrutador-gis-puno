@@ -72,20 +72,12 @@ struct SnapResult {
 
 // Codigos de algoritmo en RouteTelemetry::solver_code
 inline constexpr std::uint8_t SOLVER_DIJKSTRA_CSR = 1;
-inline constexpr std::uint8_t SOLVER_ASTAR_BIDIR = 2;
-inline constexpr std::uint8_t SOLVER_ASTAR_HELD_KARP = 3;
-inline constexpr std::uint8_t SOLVER_ASTAR_SA_2OPT = 4;
-inline constexpr std::uint8_t SOLVER_DIJKSTRA_VORAZ = 5;
-inline constexpr std::uint8_t SOLVER_CCH = 6;
-inline constexpr std::uint8_t SOLVER_CCH_HELD_KARP = 7;
-inline constexpr std::uint8_t SOLVER_CCH_SA_2OPT = 8;
-inline constexpr std::uint8_t SOLVER_BELLMAN_FORD_ENERGY = 9;
+inline constexpr std::uint8_t SOLVER_DIJKSTRA_SA_2OPT = 2;
+inline constexpr std::uint8_t SOLVER_DIJKSTRA_VORAZ = 3;
 
 // Modos configurables via FFI (motor_fijar_algoritmo_ruteo)
-inline constexpr std::uint8_t ROUTING_MODE_AUTO_FASE3 = 0;
-inline constexpr std::uint8_t ROUTING_MODE_DIJKSTRA_VORAZ = 1;
-inline constexpr std::uint8_t ROUTING_MODE_ASTAR_VORAZ = 2;
-inline constexpr std::uint8_t ROUTING_MODE_CCH_FASE4 = 3;
+inline constexpr std::uint8_t ROUTING_MODE_DEFAULT = 0;        // Dijkstra Min-Heap + SA 2-opt
+inline constexpr std::uint8_t ROUTING_MODE_DIJKSTRA_VORAZ = 1; // Baseline Unidad I: Dijkstra + TSP Voraz
 
 struct RouteTelemetry {
     double total_distance_m = 0.0;
@@ -283,6 +275,17 @@ inline bool looks_like_utm19s(double x, double y) {
 inline double velocidad_clase_ms(unsigned clase) {
     static const double kmh[9] = {75, 75, 60, 50, 40, 32, 32, 22, 5};
     return kmh[clase > 8 ? 6 : clase] / 3.6;
+}
+
+// Peso estrictamente positivo para Dijkstra Min-Heap: distancia pura o tiempo ajustado por pendiente (delta_z_dm).
+inline float costo_arista_dijkstra(float distance_m, float travel_time_s, std::int16_t delta_z_dm, bool optimize_time) {
+    if (!optimize_time) return std::max(0.01f, distance_m);
+    const float base_t = std::max(0.01f, travel_time_s);
+    if (delta_z_dm == 0 || distance_m < 5.0f) return base_t;
+    const float dz_m = static_cast<float>(delta_z_dm) * 0.1f;
+    const float slope = std::clamp(dz_m / distance_m, -0.18f, 0.18f);
+    const float factor = (slope >= 0.0f) ? (1.0f + 2.5f * slope) : std::max(0.88f, 1.0f + 0.4f * slope);
+    return base_t * factor;
 }
 
 }  // namespace routing_core

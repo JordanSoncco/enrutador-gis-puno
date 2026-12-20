@@ -109,8 +109,19 @@ public:
     void rebuild(const GrafoVialCSR& g);
 
     bool mightContainCadastreCode(std::string_view cod_cat) const;
-    std::vector<SearchItem> searchPrefix(std::string_view query, std::uint8_t kind_mask, std::size_t limit) const;
-    bool centroJiron(std::string_view jiron, double& lat, double& lon, std::uint32_t& edge_count) const;
+    std::vector<SearchItem> searchPrefix(std::string_view query,
+                                         std::uint8_t kind_mask,
+                                         std::size_t limit,
+                                         bool has_ref = false,
+                                         double ref_lat = 0.0,
+                                         double ref_lon = 0.0) const;
+    bool centroJiron(std::string_view jiron,
+                     double& lat,
+                     double& lon,
+                     std::uint32_t& edge_count,
+                     bool has_ref = false,
+                     double ref_lat = 0.0,
+                     double ref_lon = 0.0) const;
     SearchStats stats() const;
 
 private:
@@ -123,8 +134,27 @@ private:
         double lon = 0.0;
         std::uint32_t edge_count = 0;
     };
+    struct VocabToken {
+        std::string text;
+        std::uint32_t char_mask = 0;
+        std::vector<std::uint32_t> item_indices;
+    };
+    static constexpr std::size_t kMaxFuzzyLen = 32;
+
+    std::vector<SearchItem> fuzzySearchDP(const std::vector<std::string>& tokens,
+                                          std::uint8_t kind_mask,
+                                          std::size_t limit,
+                                          bool has_ref = false,
+                                          double ref_lat = 0.0,
+                                          double ref_lon = 0.0) const;
+
     std::unordered_map<NameId, JironCentroid> jiron_centroids_;
+    std::unordered_map<NameId, std::vector<JironCentroid>> jiron_clusters_;
+    std::vector<SearchItem> all_city_pois_;
     std::vector<SearchItem> top_defaults_;
+    std::vector<SearchItem> all_items_;
+    std::vector<std::string> all_items_norm_;
+    std::vector<VocabToken> vocab_by_len_[kMaxFuzzyLen + 1];
     mutable std::uint64_t bloom_rejections_ = 0;
 };
 

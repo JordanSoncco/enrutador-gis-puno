@@ -115,6 +115,16 @@ public:
     bool isEdgeBlocked(EdgeId e) const { return (edge_blocked_bits_[e >> 6] >> (e & 63)) & 1ull; }
     void bloquearArista(EdgeId e, bool estado);
     bool edgeUsable(EdgeId e) const;
+    bool hasMainVehicularScc() const { return main_scc_size_ >= 32; }
+    std::uint32_t mainVehicularSccSize() const { return main_scc_size_; }
+    bool isNodeInMainScc(NodeId n) const {
+        if (n >= base_nodes_) return true; // nodos delta/catastro siempre habilitados
+        return (main_scc_bits_[n >> 6] >> (n & 63)) & 1ull;
+    }
+    bool isEdgeInMainScc(EdgeId e) const {
+        if (e >= base_edges_) return true; // aristas delta/catastro siempre habilitadas
+        return isNodeInMainScc(base_u_[e]) && isNodeInMainScc(base_v_[e]);
+    }
     EdgeInfo edgeInfo(EdgeId e) const;
     // Geometria orientada u->v (grados). Vacio si faltan coordenadas.
     void edgeGeometry(EdgeId e, std::vector<double>& lat, std::vector<double>& lon) const;
@@ -198,6 +208,7 @@ private:
     };
 
     void construirIndicesBase();
+    void calcularComponenteVehicularPrincipal();
     void asegurarBitsAristas(EdgeId e);
     void insertarAdyDelta(std::size_t di);
     void borrarAdyDelta(std::size_t di);
@@ -241,6 +252,8 @@ private:
 
     // estado dinamico
     std::vector<std::uint64_t> edge_blocked_bits_, edge_replaced_bits_, node_blocked_bits_;
+    std::vector<std::uint64_t> main_scc_bits_;
+    std::uint32_t main_scc_size_ = 0;
 
     // delta
     std::vector<DeltaEdge> delta_edges_;

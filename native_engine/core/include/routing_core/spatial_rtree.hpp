@@ -57,12 +57,20 @@ private:
     static double pointToBBoxLowerBoundM(double lat, double lon, const BBoxF& b);
 
     void rebuildAll(const GrafoVialCSR& g) const;
+    SnapResult mapMatchPass(const GrafoVialCSR& g,
+                            double lat,
+                            double lon,
+                            double heading_deg,
+                            double max_meters,
+                            std::uint8_t mode_mask,
+                            bool require_main_scc) const;
     void evaluateEdge(const GrafoVialCSR& g,
                       EdgeId eid,
                       double lat,
                       double lon,
                       double heading_deg,
                       std::uint8_t mode_mask,
+                      bool require_main_scc,
                       double& best_score,
                       SnapResult& best) const;
 

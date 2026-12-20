@@ -1,5 +1,5 @@
 #pragma once
-// Solucionador TSP multi-parada: Held-Karp DP exacto (M <= 15), Simulated Annealing + 2-opt/Or-opt (M > 15) y Voraz.
+// Solucionador TSP multi-parada: Simulated Annealing + 2-opt/Or-opt (Unidad II) y baseline Voraz (Unidad I).
 // Sin `using namespace std;` en cabecera.
 
 #include <cstddef>
@@ -16,18 +16,15 @@ struct TspOutput {
     std::vector<std::size_t> unreachable_indices;
     double total_cost = 0.0;
     double compute_time_us = 0.0;
-    std::uint8_t algorithm_code = SOLVER_ASTAR_HELD_KARP;
+    std::uint8_t algorithm_code = SOLVER_DIJKSTRA_SA_2OPT;
 };
 
 class TspSolver {
 public:
-    static constexpr std::size_t kHeldKarpLimit = 15;
-
-    // Selecciona Held-Karp exacto para M <= 15 o SA + 2-opt/Or-opt para M > 15.
+    // Optimiza recorridos multi-parada usando Simulated Annealing + 2-opt/Or-opt.
     static TspOutput solve(const std::vector<std::vector<double>>& dist_matrix);
 
-    // Exposicion directa de algoritmos especificos (pruebas / comparativas A/B).
-    static TspOutput solveHeldKarp(const std::vector<std::vector<double>>& dist_matrix);
+    // Exposicion directa de algoritmos especificos (pruebas / comparativas Unidad I vs Unidad II).
     static TspOutput solveSimulatedAnnealing2Opt(const std::vector<std::vector<double>>& dist_matrix);
     static TspOutput solveGreedy(const std::vector<std::vector<double>>& dist_matrix);
 };

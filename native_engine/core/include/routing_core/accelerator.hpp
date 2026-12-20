@@ -15,14 +15,6 @@
 
 namespace routing_core {
 
-class CchAccelerator;
-struct CchStats;
-struct MstOptions;
-struct MstResult;
-struct EnergyModelParams;
-struct EnergyRouteResult;
-struct PavingBudgetResult;
-
 struct SearchContext {
     std::vector<float> dist;
     std::vector<NodeId> parent;
@@ -199,26 +191,22 @@ public:
         return route_index == 1 ? last_alt_maneuvers_ : last_primary_maneuvers_;
     }
 
-    // Fase 4: CCH + MST + Bellman-Ford Energetico + Presupuesto Asfaltado
-    CchStats prepararCch(std::uint8_t mode_mask, bool optimize_time);
-    CchStats estadisticasCch() const;
-    MstResult calcularMstSector(const MstOptions& opts) const;
-    EnergyRouteResult calcularRutaEnergeticaBellmanFord(const ProjectedStop& origin,
-                                                        const ProjectedStop& target,
-                                                        std::uint8_t mode_mask,
-                                                        const EnergyModelParams& params) const;
-    PavingBudgetResult optimizarPresupuestoAsfaltado(double min_lat,
-                                                     double min_lon,
-                                                     double max_lat,
-                                                     double max_lon,
-                                                     double budget_soles,
-                                                     std::uint32_t max_projects = 60) const;
-
     // Busqueda alfanumerica y catastral (Bloom O(1) + B+Tree)
     void ensureSearchIndexUpToDate();
     bool existeCodigoCatastralBloom(const std::string& cod_cat);
-    std::vector<SearchItem> buscarPrefijo(const std::string& query, std::uint8_t kind_mask, std::size_t limit);
-    bool centroJiron(const std::string& jiron, double& lat, double& lon, std::uint32_t& edge_count);
+    std::vector<SearchItem> buscarPrefijo(const std::string& query,
+                                          std::uint8_t kind_mask,
+                                          std::size_t limit,
+                                          bool has_ref = false,
+                                          double ref_lat = 0.0,
+                                          double ref_lon = 0.0);
+    bool centroJiron(const std::string& jiron,
+                     double& lat,
+                     double& lon,
+                     std::uint32_t& edge_count,
+                     bool has_ref = false,
+                     double ref_lat = 0.0,
+                     double ref_lon = 0.0);
     SearchStats estadisticasBusqueda();
 
     // Exportadores GeoJSON para capas GPU MapLibre
@@ -246,10 +234,8 @@ private:
     std::uint64_t search_version_ = ~0ULL;
     SearchContext ctx_;
     DijkstraCSRAccelerator dijkstra_accel_;
-    std::unique_ptr<IAceleradorRuteo> accel_;
-    std::unique_ptr<CchAccelerator> cch_accel_;
     std::uint8_t mode_mask_ = 0;
-    std::uint8_t routing_mode_ = ROUTING_MODE_AUTO_FASE3;
+    std::uint8_t routing_mode_ = ROUTING_MODE_DEFAULT;
     std::unordered_map<std::string, std::uint32_t> layer_ids_;
     std::uint32_t next_layer_id_ = 10;
     std::vector<TurnManeuver> last_primary_maneuvers_;

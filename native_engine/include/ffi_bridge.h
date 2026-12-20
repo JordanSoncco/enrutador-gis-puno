@@ -167,11 +167,19 @@ FFI_EXPORT bool motor_obtener_estadisticas_grafo(void* ptr, MotorGraphStats* out
 FFI_EXPORT int32_t motor_buscar_prefijo(void* ptr, const char* query, int32_t kind_mask, int32_t limit,
                                         MotorSearchHit* out_hits, int32_t cap_hits, double* out_us);
 
+FFI_EXPORT int32_t motor_buscar_prefijo_cerca(void* ptr, const char* query, int32_t kind_mask, int32_t limit,
+                                              bool has_ref, double ref_lat, double ref_lon,
+                                              MotorSearchHit* out_hits, int32_t cap_hits, double* out_us);
+
 FFI_EXPORT bool motor_existe_codigo_catastral_bloom(void* ptr, const char* cod_cat);
 
 FFI_EXPORT bool motor_obtener_estadisticas_busqueda(void* ptr, MotorSearchStats* out_stats);
 
 FFI_EXPORT bool motor_centro_jiron(void* ptr, const char* nombre_jiron, double* out_lat, double* out_lon);
+
+FFI_EXPORT bool motor_centro_jiron_cerca(void* ptr, const char* nombre_jiron,
+                                         bool has_ref, double ref_lat, double ref_lon,
+                                         double* out_lat, double* out_lon);
 
 FFI_EXPORT bool motor_obtener_coord_nodo(void* ptr, int32_t node_ext, double* out_lat, double* out_lon,
                                          char* out_nombre, int32_t cap_nombre);
@@ -184,153 +192,10 @@ FFI_EXPORT int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
                                                char* out_json, int32_t cap_json);
 
 /* =========================================================================
- * CONTRATO C ABI v2 - FASE 3 (A* Bidireccional, TSP Held-Karp/SA, Mochila)
+ * CONTRATO C ABI v2 - Configuracion de algoritmo multi-parada
  * ========================================================================= */
-typedef struct {
-    int32_t item_id;
-    double  weight_kg;
-    double  value;
-} MotorCargoItem;
-
-typedef struct {
-    int32_t item_id;
-    double  fraction;       /* 1.0 en Mochila 0/1; (0.0, 1.0] en Mochila Fraccional */
-    double  used_weight_kg;
-    double  gained_value;
-} MotorCargoSelection;
-
-typedef struct {
-    int32_t  num_selected;
-    double   total_weight_kg;
-    double   total_value;
-    double   compute_time_us;
-    uint32_t algorithm_code; /* 1=0/1 DP, 2=Fraccional */
-} MotorKnapsackStats;
-
-/* mode: 0=Auto Fase 3 (A* Bidir + Held-Karp/SA), 1=Legacy (Dijkstra + Voraz), 2=A* + Voraz, 3=CCH Fase 4 */
+/* mode: 0=Dijkstra Min-Heap + SA 2-opt (predeterminado), 1=Dijkstra Min-Heap + TSP Voraz (baseline) */
 FFI_EXPORT void motor_fijar_algoritmo_ruteo(void* ptr, int32_t mode);
-
-FFI_EXPORT int32_t motor_optimizar_carga_mochila(
-    void* ptr,
-    const MotorCargoItem* items,
-    int32_t num_items,
-    double capacity_kg,
-    bool fractional,
-    MotorCargoSelection* out_selected,
-    int32_t cap_selected,
-    MotorKnapsackStats* out_stats);
-
-/* =========================================================================
- * CONTRATO C ABI v2 - FASE 4 (CCH, MST Kruskal/Prim, Bellman-Ford Energetico, Asfaltado Knapsack)
- * ========================================================================= */
-typedef struct {
-    int32_t  ready;
-    uint32_t num_nodes;
-    uint32_t cch_edges;
-    uint32_t elim_tree_height;
-    double   topology_build_ms;
-    double   customization_ms;
-    uint64_t customized_delta_version;
-} MotorCchStats;
-
-typedef struct {
-    int32_t  ok;
-    uint32_t algorithm_code; /* 1=Kruskal, 2=Prim */
-    uint32_t nodes_covered;
-    uint32_t edges_selected;
-    uint32_t candidate_edges;
-    uint32_t components;
-    double   total_length_m;
-    double   original_length_m;
-    double   estimated_cost_soles;
-    double   compute_time_us;
-    int32_t  geojson_len;
-} MotorMstStats;
-
-typedef struct {
-    int32_t  found;
-    int32_t  negative_cycle_detected;
-    double   total_energy_wh;
-    double   regen_recovered_wh;
-    double   total_distance_m;
-    double   elevation_gain_m;
-    double   elevation_loss_m;
-    uint32_t negative_edges_traversed;
-    uint32_t relaxations;
-    uint32_t iterations;
-    uint32_t subgraph_nodes;
-    double   compute_time_us;
-    int32_t  num_camino;
-    int32_t  num_poly;
-} MotorEnergyRouteStats;
-
-typedef struct {
-    int32_t  project_id;
-    double   length_m;
-    double   cost_soles;
-    double   impact_score;
-    double   fraction;
-    uint32_t edge_count;
-    char     jiron_name[96];
-} MotorPavingSelection;
-
-typedef struct {
-    int32_t  ok;
-    double   budget_soles;
-    double   used_budget_soles;
-    double   total_impact;
-    double   fractional_upper_bound;
-    double   total_length_m;
-    uint32_t total_candidates;
-    int32_t  num_selected;
-    double   compute_time_us;
-    int32_t  geojson_len;
-} MotorPavingStats;
-
-FFI_EXPORT bool motor_preparar_cch(void* ptr, int32_t mode_mask, bool optimize_time, MotorCchStats* out_stats);
-FFI_EXPORT bool motor_obtener_estadisticas_cch(void* ptr, MotorCchStats* out_stats);
-
-FFI_EXPORT int32_t motor_calcular_mst_sector(
-    void* ptr,
-    double min_lat,
-    double min_lon,
-    double max_lat,
-    double max_lon,
-    int32_t max_edges,
-    bool use_prim,
-    double cost_per_m,
-    char* out_geojson,
-    int32_t cap_geojson,
-    MotorMstStats* out_stats);
-
-FFI_EXPORT int32_t motor_calcular_ruta_energetica(
-    void* ptr,
-    const MotorStopPoint* origin,
-    const MotorStopPoint* target,
-    int32_t mode_mask,
-    double mass_kg,
-    double regen_efficiency,
-    bool use_spfa,
-    int32_t* out_camino,
-    int32_t cap_camino,
-    double* out_poly_lat,
-    double* out_poly_lon,
-    int32_t cap_poly,
-    MotorEnergyRouteStats* out_stats);
-
-FFI_EXPORT int32_t motor_optimizar_asfaltado_sector(
-    void* ptr,
-    double min_lat,
-    double min_lon,
-    double max_lat,
-    double max_lon,
-    double budget_soles,
-    int32_t max_projects,
-    MotorPavingSelection* out_selected,
-    int32_t cap_selected,
-    char* out_geojson,
-    int32_t cap_geojson,
-    MotorPavingStats* out_stats);
 
 /* =========================================================================
  * CONTRATO C ABI v3 - FASE B (Alternativas, Maniobras TBT, ETAs por modo)

@@ -181,7 +181,7 @@ bool GrafoVialCSR::cargarBase(BaseGraphData&& d) {
 
 void GrafoVialCSR::construirIndicesBase() {
     const std::size_t n = base_nodes_;
-    // CSR entrante (para A* bidireccional / CCH)
+    // CSR entrante (para Kosaraju SCC vehicular y consultas entrantes)
     head_in_.assign(n + 1, 0);
     for (const EdgeCSR& e : edges_out_) ++head_in_[e.target + 1];
     for (std::size_t i = 0; i < n; ++i) head_in_[i + 1] += head_in_[i];
@@ -197,6 +197,87 @@ void GrafoVialCSR::construirIndicesBase() {
     jiron_edges_.assign(base_edges_, 0);
     std::vector<std::uint32_t> c2(jiron_head_.begin(), jiron_head_.end() - 1);
     for (std::uint32_t e = 0; e < base_edges_; ++e) jiron_edges_[c2[base_name_[e]]++] = e;
+
+    calcularComponenteVehicularPrincipal();
+}
+
+void GrafoVialCSR::calcularComponenteVehicularPrincipal() {
+    const std::size_t n = base_nodes_;
+    main_scc_bits_.assign((n >> 6) + 2, 0ULL);
+    main_scc_size_ = 0;
+    if (n == 0) return;
+
+    // Paso 1: DFS iterativo en grafo dirigido vehicular (head_out_ / edges_out_) para post-orden
+    std::vector<std::uint8_t> vis(n, 0);
+    std::vector<NodeId> order;
+    order.reserve(n);
+    std::vector<std::pair<NodeId, std::uint32_t>> stack;
+    stack.reserve(std::min<std::size_t>(n, 4096));
+
+    for (NodeId start = 0; start < n; ++start) {
+        if (vis[start]) continue;
+        vis[start] = 1;
+        stack.emplace_back(start, head_out_[start]);
+        while (!stack.empty()) {
+            auto& top = stack.back();
+            const NodeId u = top.first;
+            const std::uint32_t end_i = head_out_[u + 1];
+            bool pushed = false;
+            while (top.second < end_i) {
+                const EdgeCSR& ed = edges_out_[top.second++];
+                if ((ed.flags & 3u) != 0) continue; // respeta contramano y solo peatonal
+                const NodeId v = ed.target;
+                if (v < n && !vis[v]) {
+                    vis[v] = 1;
+                    stack.emplace_back(v, head_out_[v]);
+                    pushed = true;
+                    break;
+                }
+            }
+            if (!pushed) {
+                order.push_back(u);
+                stack.pop_back();
+            }
+        }
+    }
+
+    // Paso 2: DFS iterativo en grafo traspuesto (head_in_ / edges_in_ref_) en reversa de post-orden
+    std::fill(vis.begin(), vis.end(), 0);
+    std::vector<NodeId> best_scc;
+    std::vector<NodeId> cur_scc;
+    std::vector<NodeId> rstack;
+    rstack.reserve(std::min<std::size_t>(n, 4096));
+
+    for (std::size_t idx = order.size(); idx > 0; --idx) {
+        const NodeId start = order[idx - 1];
+        if (vis[start]) continue;
+        vis[start] = 1;
+        cur_scc.clear();
+        rstack.push_back(start);
+        while (!rstack.empty()) {
+            const NodeId v = rstack.back();
+            rstack.pop_back();
+            cur_scc.push_back(v);
+            const std::uint32_t b = head_in_[v], e = head_in_[v + 1];
+            for (std::uint32_t i = b; i < e; ++i) {
+                const EdgeCSR& ed = edges_out_[edges_in_ref_[i]];
+                if ((ed.flags & 3u) != 0) continue;
+                const NodeId u = (base_u_[ed.base_edge_id] == v) ? base_v_[ed.base_edge_id] : base_u_[ed.base_edge_id];
+                if (u < n && !vis[u]) {
+                    vis[u] = 1;
+                    rstack.push_back(u);
+                }
+            }
+        }
+        if (cur_scc.size() > best_scc.size()) {
+            best_scc.swap(cur_scc);
+        }
+    }
+
+    main_scc_size_ = static_cast<std::uint32_t>(best_scc.size());
+    for (NodeId node : best_scc) {
+        main_scc_bits_[node >> 6] |= (1ULL << (node & 63));
+    }
 }
 
 void GrafoVialCSR::asegurarBitsAristas(EdgeId e) {

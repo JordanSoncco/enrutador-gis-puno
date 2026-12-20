@@ -1,12 +1,6 @@
 #include "enrutador.hpp"
 #include "geojson_parser.hpp"
-#include "routing_core/astar_bidirectional.hpp"
-#include "routing_core/bellman_ford_energy.hpp"
 #include "routing_core/cadastre_pipeline.hpp"
-#include "routing_core/cch_accelerator.hpp"
-#include "routing_core/knapsack_solver.hpp"
-#include "routing_core/mst_solver.hpp"
-#include "routing_core/municipal_analytics.hpp"
 #include "routing_core/tsp_solver.hpp"
 
 #include <algorithm>
@@ -225,60 +219,17 @@ int main() {
                 CHECK(out_cnt > 0 && in_cnt > 0, "forEachIncoming recorre aristas entrantes CSR en Puno");
             }
 
-            // 5C. Fase 3: A* Bidireccional vs Dijkstra CSR en 20 pares reales + paradas proyectadas en Puno
+            // 5C. Dijkstra Min-Heap en Puno: distancia pura, tiempo ajustado por pendiente (>0) y desvio ante bloqueo
             {
-                routing_core::BidirectionalAStarAccelerator astar;
                 routing_core::DijkstraCSRAccelerator dijkstra;
-                double max_err_d = 0.0, max_err_t = 0.0;
-                std::uint64_t exp_astar = 0, exp_dijk = 0;
-                int matched = 0;
-                for (int k = 0; k < 20; ++k) {
-                    routing_core::ProjectedStop a, b;
-                    if (k < 16) {
-                        a.stop_id = a.node_ext = 100 + k * 750;
-                        b.stop_id = b.node_ext = 25000 + k * 1400;
-                    } else {
-                        const double lat1 = -15.845 + (k - 16) * 0.004;
-                        const double lon1 = -70.025 + (k - 16) * 0.003;
-                        const double lat2 = -15.830 - (k - 16) * 0.003;
-                        const double lon2 = -70.012 - (k - 16) * 0.004;
-                        const auto s1 = m_reg.core().mapMatch(lat1, lon1, -1.0, 200.0, 3);
-                        const auto s2 = m_reg.core().mapMatch(lat2, lon2, -1.0, 200.0, 3);
-                        a.stop_id = -100 - k;
-                        a.edge_id = s1.edge_id;
-                        a.fraction_t = s1.fraction_t;
-                        a.lat = s1.proj_lat;
-                        a.lon = s1.proj_lon;
-                        b.stop_id = -200 - k;
-                        b.edge_id = s2.edge_id;
-                        b.fraction_t = s2.fraction_t;
-                        b.lat = s2.proj_lat;
-                        b.lon = s2.proj_lon;
-                    }
-
-                    routing_core::PointToPointPath pd, pa;
-                    const bool fd = dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, false, pd);
-                    const bool fa = astar.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, false, pa);
-                    if (fd == fa) {
-                        ++matched;
-                        if (fd) {
-                            max_err_d = std::max(max_err_d, std::abs(pd.total_distance_m - pa.total_distance_m));
-                            exp_dijk += pd.nodes_expanded;
-                            exp_astar += pa.nodes_expanded;
-                        }
-                    }
-
-                    routing_core::PointToPointPath pdt, pat;
-                    if (dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, true, pdt) &&
-                        astar.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, true, pat)) {
-                        max_err_t = std::max(max_err_t, std::abs(pdt.total_time_s - pat.total_time_s));
-                    }
-                }
-                std::cout << "  -> A* Bidir 20 pares Puno: max_err_d=" << max_err_d
-                          << " m | max_err_t=" << max_err_t << " s | exp A*=" << exp_astar
-                          << " vs Dijkstra=" << exp_dijk << "\n";
-                CHECK(matched == 20 && max_err_d < 1e-2 && max_err_t < 1e-2 && exp_astar < exp_dijk,
-                      "A* Bidireccional iguala exactamente a Dijkstra CSR en Puno y expande menos nodos");
+                routing_core::ProjectedStop a{1, 100};
+                routing_core::ProjectedStop b{2, 25000};
+                routing_core::PointToPointPath pd, pt;
+                const bool fd = dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, false, pd);
+                const bool ft = dijkstra.shortestPathOneToOne(m_reg.core().grafo(), a, b, 3, true, pt);
+                CHECK(fd && ft && pd.total_distance_m > 0.0 && pt.total_time_s > 0.0 &&
+                          pd.solver_code == routing_core::SOLVER_DIJKSTRA_CSR,
+                      "Dijkstra Min-Heap calcula ruta optima en Puno (distancia y tiempo con pendiente positiva)");
             }
         }
     }
@@ -307,7 +258,7 @@ int main() {
         CHECK(tree.height() >= 2 && !res.empty(), "BPlusTree alcanza altura >= 2 y ejecuta rangePrefix ordenado");
     }
 
-    // 7. Fase 3: forEachIncoming en DeltaOverlay, A* Bidir con oneway/bloqueos, TSP Held-Karp/SA y Knapsack 0/1 & Fraccional
+    // 7. Digrafo CSR oneway + bloqueos + Dijkstra Min-Heap con ajuste positivo de pendiente
     {
         EnrutadorUrbano mini;
         mini.agregarEsquina(1, "A");
@@ -327,16 +278,23 @@ int main() {
         auto r_ok = mini.core().calcularRutaProyectada(p1, {p3}, 3, false);
         auto r_rev = mini.core().calcularRutaProyectada(p3, {p1}, 3, false);
         CHECK(r_ok.unreachable.empty() && std::abs(r_ok.stats.total_distance_m - 220.0) < 1e-3 &&
-                  r_rev.unreachable.size() == 1 && r_ok.stats.solver_code == routing_core::SOLVER_ASTAR_BIDIR,
-              "A* Bidireccional respeta sentido unico (oneway)");
+                  r_rev.unreachable.size() == 1 && r_ok.stats.solver_code == routing_core::SOLVER_DIJKSTRA_CSR,
+              "Dijkstra Min-Heap respeta sentido unico (oneway)");
 
         mini.bloquearJironCompleto("J2", true);
         auto r_blk = mini.core().calcularRutaProyectada(p1, {p3}, 3, false);
-        CHECK(r_blk.unreachable.size() == 1, "A* Bidireccional respeta bloqueo de jiron O(k)");
+        CHECK(r_blk.unreachable.size() == 1, "Dijkstra Min-Heap respeta bloqueo de jiron O(k)");
         mini.bloquearJironCompleto("J2", false);
+
+        // Verificar ajuste de pendiente estrictamente positivo en subida y bajada
+        const float c_flat = routing_core::costo_arista_dijkstra(100.0f, 10.0f, 0, true);
+        const float c_up = routing_core::costo_arista_dijkstra(100.0f, 10.0f, 120, true);    // +12 m subida
+        const float c_down = routing_core::costo_arista_dijkstra(100.0f, 10.0f, -120, true); // -12 m bajada
+        CHECK(c_up > c_flat && c_down > 0.0f && c_down < c_flat,
+              "costo_arista_dijkstra penaliza subidas y conserva pesos estrictamente positivos en bajadas");
     }
 
-    // 7B. TSP Held-Karp exacto vs fuerza bruta (N=8), asimetria vs Voraz, N=15 y SA+2-opt (N=20)
+    // 7B. Modo Repartidor: Simulated Annealing + 2-opt (Unidad II) vs TSP Voraz (Unidad I)
     {
         std::mt19937 rng(2026);
         auto build_asym_matrix = [&](std::size_t m) {
@@ -349,21 +307,7 @@ int main() {
             return d;
         };
 
-        // N=8 vs enumeracion exacta O(N!)
-        const auto d8 = build_asym_matrix(8);
-        std::vector<std::size_t> perm{1, 2, 3, 4, 5, 6, 7, 8};
-        double brute = routing_core::INF_COST;
-        do {
-            double s = d8[0][perm[0]];
-            for (std::size_t k = 0; k + 1 < perm.size(); ++k) s += d8[perm[k]][perm[k + 1]];
-            if (s < brute) brute = s;
-        } while (std::next_permutation(perm.begin(), perm.end()));
-        const auto hk8 = routing_core::TspSolver::solve(d8);
-        CHECK(hk8.algorithm_code == routing_core::SOLVER_ASTAR_HELD_KARP && hk8.order.size() == 8 &&
-                  std::abs(hk8.total_cost - brute) < 1e-6,
-              "TSP Held-Karp (N=8) coincide exactamente con fuerza bruta O(N!)");
-
-        // Matriz asimetrica donde Voraz falla y Held-Karp encuentra el optimo
+        // Matriz asimetrica donde Voraz falla y SA + 2-opt encuentra la ruta optima
         const std::vector<std::vector<double>> d_trap = {
             {0, 10, 12, 50},
             {10, 0, 100, 100},
@@ -371,214 +315,40 @@ int main() {
             {50, 15, 100, 0},
         };
         const auto g_trap = routing_core::TspSolver::solveGreedy(d_trap);
-        const auto h_trap = routing_core::TspSolver::solve(d_trap);
-        CHECK(h_trap.total_cost < g_trap.total_cost - 1.0,
-              "TSP Held-Karp supera a heuristica Voraz en red asimetrica con desvios");
+        const auto sa_trap = routing_core::TspSolver::solve(d_trap);
+        CHECK(sa_trap.algorithm_code == routing_core::SOLVER_DIJKSTRA_SA_2OPT &&
+                  sa_trap.total_cost < g_trap.total_cost - 1.0,
+              "Simulated Annealing + 2-opt supera a TSP Voraz en red asimetrica");
 
         const auto d15 = build_asym_matrix(15);
-        const auto hk15 = routing_core::TspSolver::solve(d15);
-        CHECK(hk15.algorithm_code == routing_core::SOLVER_ASTAR_HELD_KARP && hk15.order.size() == 15,
-              "TSP Held-Karp (N=15) completa 2^15 estados en tiempo real");
+        const auto gr15 = routing_core::TspSolver::solveGreedy(d15);
+        const auto sa15 = routing_core::TspSolver::solve(d15);
+        CHECK(sa15.algorithm_code == routing_core::SOLVER_DIJKSTRA_SA_2OPT && sa15.order.size() == 15 &&
+                  sa15.total_cost <= gr15.total_cost + 1e-6 && sa15.compute_time_us < 100000.0,
+              "TSP SA+2-opt (N=15) iguala/supera a Voraz en < 100 ms");
 
         const auto d20 = build_asym_matrix(20);
         const auto gr20 = routing_core::TspSolver::solveGreedy(d20);
         const auto sa20 = routing_core::TspSolver::solve(d20);
-        CHECK(sa20.algorithm_code == routing_core::SOLVER_ASTAR_SA_2OPT && sa20.order.size() == 20 &&
+        CHECK(sa20.algorithm_code == routing_core::SOLVER_DIJKSTRA_SA_2OPT && sa20.order.size() == 20 &&
                   sa20.total_cost <= gr20.total_cost + 1e-6 && sa20.compute_time_us < 100000.0,
               "TSP SA+2-opt (N=20) iguala/supera a Voraz en < 100 ms");
-    }
 
-    // 7C. Mochila 0/1 (DP exacta vs fuerza bruta N=12) y Mochila Fraccional (Voraz O(N log N))
-    {
-        std::mt19937 rng(777);
-        std::vector<routing_core::CargoItem> items;
-        for (int i = 0; i < 12; ++i) {
-            items.push_back(routing_core::CargoItem{
-                i + 1,
-                static_cast<double>(10 + (rng() % 45)) * 0.5, // multiplos de 0.5 kg
-                static_cast<double>(15 + (rng() % 120)),
-            });
-        }
-        constexpr double cap = 42.5;
-        double brute_v = 0.0;
-        for (int mask = 0; mask < (1 << 12); ++mask) {
-            double sw = 0.0, sv = 0.0;
-            for (int b = 0; b < 12; ++b) {
-                if (mask & (1 << b)) {
-                    sw += items[b].weight_kg;
-                    sv += items[b].value;
-                }
-            }
-            if (sw <= cap + 1e-9 && sv > brute_v) brute_v = sv;
-        }
-        const auto r01 = routing_core::KnapsackSolver::solve01(items, cap);
-        const auto rfr = routing_core::KnapsackSolver::solveFractional(items, cap);
-        CHECK(!r01.is_fractional && r01.total_weight_kg <= cap + 1e-6 &&
-                  std::abs(r01.total_value - brute_v) < 1e-6,
-              "Mochila 0/1 DP iguala optimo exhaustivo (N=12) sin exceder capacidad");
-        CHECK(rfr.is_fractional && rfr.total_weight_kg <= cap + 1e-6 && rfr.total_value >= r01.total_value - 1e-6,
-              "Mochila Fraccional logra valor >= Mochila 0/1 respetando capacidad");
-    }
-
-    // 8. Fase 4: MST Kruskal vs Prim, Bellman-Ford Energetico, Presupuesto Asfaltado y CCH + bloqueo dinamico
-    {
-        // 8A. MST Kruskal vs Prim en grafo sintetico con 2 componentes
-        EnrutadorUrbano g_mst;
-        g_mst.agregarEsquina(1, "C1_A");
-        g_mst.agregarEsquina(2, "C1_B");
-        g_mst.agregarEsquina(3, "C1_C");
-        g_mst.agregarEsquina(4, "C2_A");
-        g_mst.agregarEsquina(5, "C2_B");
-        g_mst.agregarCalle(1, 2, 100.0, "J1");
-        g_mst.agregarCalle(2, 3, 150.0, "J2");
-        g_mst.agregarCalle(1, 3, 300.0, "J3");
-        g_mst.agregarCalle(4, 5, 220.0, "J4");
-
-        routing_core::MstOptions opt_k;
-        opt_k.use_prim = false;
-        routing_core::MstOptions opt_p;
-        opt_p.use_prim = true;
-        const auto rk = routing_core::MstSolver::solve(g_mst.core().grafo(), opt_k);
-        const auto rp = routing_core::MstSolver::solve(g_mst.core().grafo(), opt_p);
-        CHECK(rk.ok && rp.ok && rk.components == 2 && rp.components == 2 &&
-                  rk.edges_selected == rk.nodes_covered - rk.components &&
-                  std::abs(rk.total_length_m - 470.0) < 1e-3 &&
-                  std::abs(rk.total_length_m - rp.total_length_m) < 1e-3,
-              "MST Kruskal y Prim coinciden en grafo con 2 componentes");
-
-        // 8B. Bellman-Ford Energetico: ruta con peso negativo vs ciclo negativo
-        EnrutadorUrbano g_eng;
-        auto& gg = g_eng.core().grafo();
-        const auto n0 = gg.agregarNodo(1, true, -15.830, -70.030, 4050, "Cumbre", 0);
-        const auto n1 = gg.agregarNodo(2, true, -15.835, -70.025, 3850, "Pendiente", 0);
-        const auto n2 = gg.agregarNodo(3, true, -15.840, -70.020, 3820, "Valle", 0);
-        const auto s_alto = gg.pool().intern("Av. Cumbre");
-        const auto s_baj = gg.pool().intern("Bajada Regen");
-        const auto s_dir = gg.pool().intern("Plano Largo");
-        // Camino directo 0 -> 2: 2000 m plano/subida leve (+20m -> +200 dm), peso positivo
-        gg.agregarArista(n0, n2, 2000.0f, 120.0f, s_dir, 0, 0, 0);
-        // Camino largo 0 -> 1 -> 2 con fuerte descenso (-200m en 1000m -> -2000 dm) -> peso negativo
-        gg.agregarArista(n0, n1, 1000.0f, 60.0f, s_alto, 0, 0, 0);
-        gg.agregarArista(n1, n2, 1100.0f, 65.0f, s_baj, 0, 0, 0);
-
-        routing_core::EnergyModelParams ep;
-        const auto er_syn = g_eng.core().calcularRutaEnergeticaBellmanFord(
-            routing_core::ProjectedStop{1, 1}, routing_core::ProjectedStop{3, 3}, 3, ep);
-        CHECK(er_syn.found && !er_syn.negative_cycle_detected &&
-                  er_syn.negative_edges_traversed >= 1 && er_syn.regen_recovered_wh > 0.0 &&
-                  er_syn.total_energy_wh < 0.0,
-              "Bellman-Ford elige ruta regenerativa con aristas de energia negativa");
-
-        const std::vector<std::tuple<routing_core::NodeId, routing_core::NodeId, double>> cyc_edges = {
-            {0, 1, 5.0}, {1, 2, -8.0}, {2, 1, -2.0}, {2, 3, 4.0}};
-        const auto er_cyc = routing_core::BellmanFordEnergySolver::solveClassicOnWeightedEdges(4, cyc_edges, 0, 3);
-        CHECK(er_cyc.negative_cycle_detected && !er_cyc.found,
-              "Bellman-Ford clasico detecta ciclos negativos con exactitud");
-
-        // 8C..8E sobre Puno real (puno_region_v2.prv2)
+        // Integracion en RoutingEngine sobre puno_region_v2.prv2: modo 0 (SA 2-opt) vs modo 1 (Voraz)
         const std::string f_reg2 = localizar("flutter_app/assets/data/puno_region_v2.prv2");
         EnrutadorUrbano p_reg;
         if (p_reg.cargarDesdeBinario(f_reg2)) {
-            // MST en sector urbano Puno
-            routing_core::MstOptions mk{-15.86, -70.05, -15.82, -70.00, 3000, false, 180.0};
-            routing_core::MstOptions mp{-15.86, -70.05, -15.82, -70.00, 3000, true, 180.0};
-            const auto pk = p_reg.core().calcularMstSector(mk);
-            const auto pp = p_reg.core().calcularMstSector(mp);
-            const std::string mst_geo = routing_core::MstSolver::exportGeoJson(p_reg.core().grafo(), pk);
-            CHECK(pk.ok && pp.ok && pk.edges_selected == pk.nodes_covered - pk.components &&
-                      pk.total_length_m <= pk.original_length_m &&
-                      std::abs(pk.total_length_m - pp.total_length_m) < 1e-2 && !mst_geo.empty(),
-                  "MST Kruskal vs Prim coinciden en sector real de Puno y exportan GeoJSON");
-
-            // Bellman-Ford Energetico en descenso Alto Puno -> Centro/Lago
-            const auto sn_top = p_reg.core().mapMatch(-15.8140, -70.0420, -1.0, 500.0, 0);
-            const auto sn_low = p_reg.core().mapMatch(-15.8400, -70.0190, -1.0, 500.0, 0);
-            if (sn_top.found && sn_low.found) {
-                routing_core::ProjectedStop st_o{1, 0, sn_top.edge_id, sn_top.fraction_t, sn_top.proj_lat, sn_top.proj_lon};
-                routing_core::ProjectedStop st_d{2, 0, sn_low.edge_id, sn_low.fraction_t, sn_low.proj_lat, sn_low.proj_lon};
-                const auto er_puno = p_reg.core().calcularRutaEnergeticaBellmanFord(st_o, st_d, 0, ep);
-                CHECK(er_puno.found && !er_puno.negative_cycle_detected &&
-                          er_puno.regen_recovered_wh > 0.0 && er_puno.negative_edges_traversed > 0 &&
-                          !er_puno.poly_lat.empty(),
-                      "Bellman-Ford Energetico recupera energia (Wh) en descenso real de Puno");
-            }
-
-            // Knapsack Asfaltado Municipal en Puno
-            const auto pav = p_reg.core().optimizarPresupuestoAsfaltado(-15.86, -70.05, -15.82, -70.00, 1500000.0, 50);
-            const std::string pav_geo = routing_core::MunicipalAnalytics::exportPavingGeoJson(p_reg.core().grafo(), pav);
-            CHECK(pav.ok && !pav.selected.empty() && pav.used_budget_soles <= pav.budget_soles + 1e-3 &&
-                      pav.total_impact <= pav.fractional_upper_bound + 1e-3 && !pav_geo.empty(),
-                  "Presupuesto municipal de asfaltado (Knapsack) optimiza sector Puno bajo presupuesto");
-
-            // CCH exactitud 20 pares (distancia + tiempo, incluidas paradas proyectadas) vs Dijkstra CSR
-            routing_core::CchAccelerator cch;
-            routing_core::DijkstraCSRAccelerator dijk;
-            cch.ensureTopology(p_reg.core().grafo());
-            const auto cch_st0 = cch.stats();
-
-            double max_err_d = 0.0, max_err_t = 0.0;
-            int matched_cch = 0;
-            for (int k = 0; k < 20; ++k) {
-                routing_core::ProjectedStop a{100 + k, 1200 + k * 900};
-                routing_core::ProjectedStop b{200 + k, 20000 + k * 1100};
-                if (k >= 12) {
-                    const double la1 = -15.845 + (k - 12) * 0.002;
-                    const double lo1 = -70.032 + (k - 12) * 0.002;
-                    const auto s1 = p_reg.core().mapMatch(la1, lo1, -1.0, 250.0, 3);
-                    const auto s2 = p_reg.core().mapMatch(la1 + 0.010, lo1 + 0.012, -1.0, 250.0, 3);
-                    if (s1.found && s2.found) {
-                        a = routing_core::ProjectedStop{100 + k, 0, s1.edge_id, s1.fraction_t, s1.proj_lat, s1.proj_lon};
-                        b = routing_core::ProjectedStop{200 + k, 0, s2.edge_id, s2.fraction_t, s2.proj_lat, s2.proj_lon};
-                    }
-                }
-                routing_core::PointToPointPath pd, pc;
-                const bool fd = dijk.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, false, pd);
-                const bool fc = cch.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, false, pc);
-                if (fd == fc) {
-                    ++matched_cch;
-                    if (fd) max_err_d = std::max(max_err_d, std::abs(pd.total_distance_m - pc.total_distance_m));
-                }
-                routing_core::PointToPointPath pdt, pct;
-                if (dijk.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, true, pdt) &&
-                    cch.shortestPathOneToOne(p_reg.core().grafo(), a, b, 3, true, pct)) {
-                    max_err_t = std::max(max_err_t, std::abs(pdt.total_time_s - pct.total_time_s));
-                }
-            }
-            CHECK(matched_cch == 20 && max_err_d < 1e-2 && max_err_t < 1e-2,
-                  "CchAccelerator iguala exactamente a Dijkstra CSR en 20 pares de Puno (dist y tiempo)");
-
-            // Bloqueo dinamico en CCH -> re-customiza sin reconstruir topologia
-            p_reg.bloquearJironCompleto("Jr. Lima", true);
-            const routing_core::ProjectedStop ca{1, 1500};
-            const routing_core::ProjectedStop cb{2, 25000};
-            routing_core::PointToPointPath pd_blk, pc_blk;
-            const bool fdb = dijk.shortestPathOneToOne(p_reg.core().grafo(), ca, cb, 3, false, pd_blk);
-            const bool fcb = cch.shortestPathOneToOne(p_reg.core().grafo(), ca, cb, 3, false, pc_blk);
-            const auto cch_st1 = cch.stats();
-            CHECK(fdb == fcb && (!fdb || std::abs(pd_blk.total_distance_m - pc_blk.total_distance_m) < 1e-2) &&
-                      std::abs(cch_st0.topology_build_ms - cch_st1.topology_build_ms) < 1e-9 &&
-                      cch_st1.customized_delta_version == p_reg.core().grafo().deltaVersion(),
-                  "CchAccelerator re-customiza tras bloqueo dinamico sin reconstruir topologia");
-            p_reg.bloquearJironCompleto("Jr. Lima", false);
-
-            // RoutingEngine con modo ROUTING_MODE_CCH_FASE4 (1 parada y 4 paradas)
-            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_CCH_FASE4);
-            const auto r_cch1 = p_reg.core().calcularRutaProyectada(
-                routing_core::ProjectedStop{1, 1200}, {routing_core::ProjectedStop{2, 22000}}, 3, false);
-            const auto r_cch4 = p_reg.core().calcularRutaProyectada(
-                routing_core::ProjectedStop{1, 1200},
-                {routing_core::ProjectedStop{2, 2500},
-                 routing_core::ProjectedStop{3, 8500},
-                 routing_core::ProjectedStop{4, 15500},
-                 routing_core::ProjectedStop{5, 22000}},
-                3,
-                false);
-            CHECK(r_cch1.stats.solver_code == routing_core::SOLVER_CCH && r_cch1.unreachable.empty() &&
-                      r_cch4.stats.solver_code == routing_core::SOLVER_CCH_HELD_KARP && r_cch4.unreachable.empty(),
-                  "RoutingEngine en modo CCH Fase 4 despacha SOLVER_CCH y SOLVER_CCH_HELD_KARP");
-            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_AUTO_FASE3);
-        } else {
-            CHECK(false, "Carga de puno_region_v2.prv2 para pruebas de Fase 4");
+            std::vector<routing_core::ProjectedStop> stops4 = {
+                {2, 2500}, {3, 8500}, {4, 15500}, {5, 22000}};
+            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_DEFAULT);
+            const auto r_sa = p_reg.core().calcularRutaProyectada({1, 1200}, stops4, 3, false);
+            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_DIJKSTRA_VORAZ);
+            const auto r_gr = p_reg.core().calcularRutaProyectada({1, 1200}, stops4, 3, false);
+            CHECK(r_sa.stats.solver_code == routing_core::SOLVER_DIJKSTRA_SA_2OPT &&
+                      r_gr.stats.solver_code == routing_core::SOLVER_DIJKSTRA_VORAZ &&
+                      r_sa.unreachable.empty() && r_sa.stats.total_distance_m <= r_gr.stats.total_distance_m + 1e-2,
+                  "RoutingEngine despacha SOLVER_DIJKSTRA_SA_2OPT vs SOLVER_DIJKSTRA_VORAZ en Puno");
+            p_reg.core().fijarModoAlgoritmo(routing_core::ROUTING_MODE_DEFAULT);
         }
     }
 
@@ -633,6 +403,103 @@ int main() {
                                     ow_json.find("[-70.019000,-15.839000],[-70.021000,-15.839000]") != std::string::npos &&
                                     ow_json.find("[-70.022000,-15.840000],[-70.022000,-15.838500]") == std::string::npos;
         CHECK(solo_dirigidas, "Fase G: exportarOnewayBboxGeoJson exporta sentido real (oneway=yes/-1) y omite bidireccionales");
+    }
+
+    // 8. Fase 2: SCC vehicular principal en Azangaro + ranking regional + respaldo Damerau-Levenshtein (PD)
+    {
+        const std::string f_reg2 = localizar("flutter_app/assets/data/puno_region_v2.prv2");
+        EnrutadorUrbano p_f2;
+        if (p_f2.cargarDesdeBinario(f_reg2)) {
+            const auto& g = p_f2.core().grafo();
+            CHECK(g.hasMainVehicularScc() && g.mainVehicularSccSize() > g.baseNodeCount() / 2,
+                  "Fase 2: Kosaraju calcula SCC vehicular principal mayoritario en Region Puno");
+
+            // Puntos de Azangaro que antes caian en arista aislada edge=44070
+            const routing_core::ProjectedStop orig{7065, 7065};
+            for (const auto& pt : std::vector<std::pair<double, double>>{{-14.90960, -70.19490}, {-14.90990, -70.19460}}) {
+                const auto snap = p_f2.core().mapMatch(pt.first, pt.second, -1.0, 200.0, 3);
+                routing_core::ProjectedStop dest;
+                dest.stop_id = 200000;
+                dest.node_ext = 0;
+                dest.edge_id = snap.edge_id;
+                dest.fraction_t = snap.fraction_t;
+                dest.lat = snap.proj_lat;
+                dest.lon = snap.proj_lon;
+                const auto r = p_f2.core().calcularRutaProyectada(orig, {dest}, 3, true);
+                CHECK(snap.found && r.unreachable.empty() && r.stats.total_distance_m > 0.0,
+                      "Fase 2: mapMatch en Azangaro engancha a SCC principal y ruta es alcanzable");
+            }
+
+            // Ranking regional: ciudades Azangaro y Juliaca al inicio
+            const auto h_az = p_f2.core().buscarPrefijo("azang", routing_core::SEARCH_ALL_MASK, 8);
+            const auto h_ju = p_f2.core().buscarPrefijo("juliaca", routing_core::SEARCH_ALL_MASK, 8);
+            const bool az_top = !h_az.empty() &&
+                                routing_core::normalizar_texto(h_az.front().nombre) == "azangaro" &&
+                                h_az.front().kind == routing_core::SEARCH_POI;
+            const bool ju_top = !h_ju.empty() &&
+                                routing_core::normalizar_texto(h_ju.front().nombre) == "juliaca" &&
+                                h_ju.front().kind == routing_core::SEARCH_POI;
+            CHECK(az_top && ju_top,
+                  "Fase 2: Busqueda regional prioriza ciudades Azangaro y Juliaca en primera posicion");
+
+            // Respaldo difuso Damerau-Levenshtein (PD) para errores de 1-2 letras
+            const auto f_az = p_f2.core().buscarPrefijo("azngaro", routing_core::SEARCH_ALL_MASK, 8);
+            const auto f_ju = p_f2.core().buscarPrefijo("julica", routing_core::SEARCH_ALL_MASK, 8);
+            const auto f_ay = p_f2.core().buscarPrefijo("ayavri", routing_core::SEARCH_ALL_MASK, 8);
+            const auto f_miss = p_f2.core().buscarPrefijo("zzz_inexistente", routing_core::SEARCH_ALL_MASK, 8);
+            const bool ok_f_az = !f_az.empty() &&
+                                 routing_core::normalizar_texto(f_az.front().nombre) == "azangaro" &&
+                                 f_az.front().subtitulo.find("Coincidencia aproximada (PD)") != std::string::npos;
+            const bool ok_f_ju = !f_ju.empty() &&
+                                 routing_core::normalizar_texto(f_ju.front().nombre) == "juliaca" &&
+                                 f_ju.front().subtitulo.find("Coincidencia aproximada (PD)") != std::string::npos;
+            const bool ok_f_ay = !f_ay.empty() &&
+                                 routing_core::normalizar_texto(f_ay.front().nombre) == "ayaviri" &&
+                                 f_ay.front().subtitulo.find("Coincidencia aproximada (PD)") != std::string::npos;
+            CHECK(ok_f_az && ok_f_ju && ok_f_ay && f_miss.empty(),
+                  "Fase 2: Respaldo Damerau-Levenshtein PD corrige azngaro/julica/ayavri y rechaza zzz_inexistente");
+
+            // Busqueda contextual de jirones por proximidad ("Jiron Vilcapaza" en Azangaro vs Juliaca)
+            const auto v_az = p_f2.core().buscarPrefijo("Jiron Vilcapaza", routing_core::SEARCH_MASK_JIRON, 10,
+                                                        true, -14.9096, -70.1956);
+            const auto v_ju = p_f2.core().buscarPrefijo("Jiron Vilcapaza", routing_core::SEARCH_MASK_JIRON, 10,
+                                                        true, -15.4932, -70.1356);
+            const bool ok_v_az = !v_az.empty() &&
+                                 routing_core::normalizar_texto(v_az.front().nombre).find("azangaro") != std::string::npos;
+            const bool ok_v_ju = !v_ju.empty() &&
+                                 routing_core::normalizar_texto(v_ju.front().nombre).find("juliaca") != std::string::npos;
+            CHECK(ok_v_az && ok_v_ju,
+                  "Fase H: Busqueda contextual prioriza Jr. Vilcapaza de Azangaro vs Juliaca segun puntoReferencia");
+        }
+    }
+
+    // 9. Clustering espacial de jiron con mismo NameId en multiples ciudades (Azangaro vs Juliaca)
+    {
+        EnrutadorUrbano m_cl;
+        auto& g = m_cl.core().grafo();
+        const auto a1 = g.agregarNodo(1, true, -14.9095, -70.1955, 3860, "", 0);
+        const auto a2 = g.agregarNodo(2, true, -14.9105, -70.1955, 3860, "", 0);
+        const auto j1 = g.agregarNodo(3, true, -15.4930, -70.1355, 3824, "", 0);
+        const auto j2 = g.agregarNodo(4, true, -15.4940, -70.1355, 3824, "", 0);
+        const auto nid = g.pool().intern("Jirón Vilcapaza");
+        g.agregarArista(a1, a2, 110.0f, 10.0f, nid, 0, 0, 0);
+        g.agregarArista(j1, j2, 110.0f, 10.0f, nid, 0, 0, 0);
+
+        const auto h_az = m_cl.core().buscarPrefijo("Jiron Vilcapaza", routing_core::SEARCH_MASK_JIRON, 8,
+                                                    true, -14.9096, -70.1956);
+        const auto h_ju = m_cl.core().buscarPrefijo("Jiron Vilcapaza", routing_core::SEARCH_MASK_JIRON, 8,
+                                                    true, -15.4932, -70.1356);
+        double lat_az = 0.0, lon_az = 0.0, lat_ju = 0.0, lon_ju = 0.0;
+        std::uint32_t cnt_az = 0, cnt_ju = 0;
+        const bool ok_c_az = m_cl.core().centroJiron("Jirón Vilcapaza", lat_az, lon_az, cnt_az, true, -14.9096, -70.1956);
+        const bool ok_c_ju = m_cl.core().centroJiron("Jirón Vilcapaza", lat_ju, lon_ju, cnt_ju, true, -15.4932, -70.1356);
+        CHECK(h_az.size() == 2 && h_ju.size() == 2 &&
+                  routing_core::equirect_m(h_az.front().lat, h_az.front().lon, -14.9100, -70.1955) < 500.0 &&
+                  routing_core::equirect_m(h_ju.front().lat, h_ju.front().lon, -15.4935, -70.1355) < 500.0 &&
+                  ok_c_az && ok_c_ju &&
+                  routing_core::equirect_m(lat_az, lon_az, -14.9100, -70.1955) < 500.0 &&
+                  routing_core::equirect_m(lat_ju, lon_ju, -15.4935, -70.1355) < 500.0,
+              "Fase H: Clustering espacial separa mismo jiron en multiples ciudades y centra en el cluster mas cercano");
     }
 
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";

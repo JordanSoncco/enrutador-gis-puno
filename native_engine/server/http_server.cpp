@@ -16,10 +16,6 @@
 #endif
 
 #include "routing_core/accelerator.hpp"
-#include "routing_core/bellman_ford_energy.hpp"
-#include "routing_core/cch_accelerator.hpp"
-#include "routing_core/knapsack_solver.hpp"
-#include "routing_core/mst_solver.hpp"
 #include "simdjson.h"
 
 #include <algorithm>
@@ -210,7 +206,7 @@ void handle_request(routing_core::RoutingEngine& engine,
         const double dlat = param_double(qp, "dest_lat", 0.0);
         const double dlon = param_double(qp, "dest_lon", 0.0);
         const int mode = std::clamp(param_int(qp, "mode", 0), 0, 3);
-        const int algo = std::clamp(param_int(qp, "algo", routing_core::ROUTING_MODE_CCH_FASE4), 0, 3);
+        const int algo = std::clamp(param_int(qp, "algo", routing_core::ROUTING_MODE_DEFAULT), 0, 1);
         const auto orig = snap_stop(engine, 1, olat, olon, static_cast<std::uint8_t>(mode));
         const auto dest = snap_stop(engine, 2, dlat, dlon, static_cast<std::uint8_t>(mode));
         if (orig.edge_id == routing_core::INVALID_EDGE || dest.edge_id == routing_core::INVALID_EDGE) {
@@ -237,114 +233,6 @@ void handle_request(routing_core::RoutingEngine& engine,
         return;
     }
 
-    if (method == "GET" && path == "/api/v1/energy-route") {
-        const double olat = param_double(qp, "orig_lat", 0.0);
-        const double olon = param_double(qp, "orig_lon", 0.0);
-        const double dlat = param_double(qp, "dest_lat", 0.0);
-        const double dlon = param_double(qp, "dest_lon", 0.0);
-        routing_core::EnergyModelParams ep;
-        ep.mass_kg = param_double(qp, "mass_kg", 1600.0);
-        ep.regen_efficiency = param_double(qp, "regen", 0.65);
-        const auto orig = snap_stop(engine, 1, olat, olon, 0);
-        const auto dest = snap_stop(engine, 2, dlat, dlon, 0);
-        if (orig.edge_id == routing_core::INVALID_EDGE || dest.edge_id == routing_core::INVALID_EDGE) {
-            out_resp = build_http_response(400, "Bad Request", "{\"ok\":false,\"error\":\"No map-match found\"}");
-            return;
-        }
-        const auto er = engine.calcularRutaEnergeticaBellmanFord(orig, dest, 0, ep);
-        std::ostringstream os;
-        os << std::fixed << std::setprecision(6)
-           << "{\"ok\":" << (er.found ? "true" : "false")
-           << ",\"found\":" << (er.found ? "true" : "false")
-           << ",\"negative_cycle_detected\":" << (er.negative_cycle_detected ? "true" : "false")
-           << ",\"total_energy_wh\":" << er.total_energy_wh
-           << ",\"regen_recovered_wh\":" << er.regen_recovered_wh
-           << ",\"total_distance_m\":" << er.total_distance_m
-           << ",\"elevation_gain_m\":" << er.elevation_gain_m
-           << ",\"elevation_loss_m\":" << er.elevation_loss_m
-           << ",\"negative_edges_traversed\":" << er.negative_edges_traversed
-           << ",\"compute_time_us\":" << er.compute_time_us
-           << ",\"poly\":[";
-        for (std::size_t i = 0; i < er.poly_lat.size(); ++i) {
-            if (i > 0) os << ',';
-            os << '[' << er.poly_lat[i] << ',' << er.poly_lon[i] << ']';
-        }
-        os << "]}";
-        out_resp = build_http_response(200, "OK", os.str());
-        return;
-    }
-
-    if (method == "GET" && path == "/api/v1/mst") {
-        routing_core::MstOptions opts;
-        opts.min_lat = param_double(qp, "min_lat", -15.86);
-        opts.min_lon = param_double(qp, "min_lon", -70.05);
-        opts.max_lat = param_double(qp, "max_lat", -15.82);
-        opts.max_lon = param_double(qp, "max_lon", -70.00);
-        if (auto it = qp.find("algo"); it != qp.end() && it->second == "prim") opts.use_prim = true;
-        const auto mst = engine.calcularMstSector(opts);
-        const std::string geo = routing_core::MstSolver::exportGeoJson(engine.grafo(), mst);
-        std::ostringstream os;
-        os << std::fixed << std::setprecision(3)
-           << "{\"ok\":" << (mst.ok ? "true" : "false")
-           << ",\"algorithm_code\":" << static_cast<int>(mst.algorithm_code)
-           << ",\"nodes_covered\":" << mst.nodes_covered
-           << ",\"edges_selected\":" << mst.edges_selected
-           << ",\"components\":" << mst.components
-           << ",\"total_length_m\":" << mst.total_length_m
-           << ",\"original_length_m\":" << mst.original_length_m
-           << ",\"estimated_cost_soles\":" << mst.estimated_cost_soles
-           << ",\"compute_time_us\":" << mst.compute_time_us
-           << ",\"geojson\":" << geo << "}";
-        out_resp = build_http_response(200, "OK", os.str());
-        return;
-    }
-
-    if (method == "POST" && path == "/api/v1/knapsack") {
-        try {
-            simdjson::ondemand::parser parser;
-            simdjson::padded_string padded(body);
-            auto doc = parser.iterate(padded);
-            double capacity_kg = 100.0;
-            bool fractional = false;
-            if (auto v = doc["capacity_kg"]; !v.error()) capacity_kg = v.get_double().value();
-            if (auto v = doc["fractional"]; !v.error()) fractional = v.get_bool().value();
-
-            std::vector<routing_core::CargoItem> items;
-            if (auto arr = doc["items"].get_array(); !arr.error()) {
-                for (auto el : arr) {
-                    auto obj = el.get_object();
-                    routing_core::CargoItem ci;
-                    if (auto id = obj["id"]; !id.error()) ci.item_id = static_cast<std::int32_t>(id.get_int64().value());
-                    if (auto w = obj["weight_kg"]; !w.error()) ci.weight_kg = w.get_double().value();
-                    if (auto val = obj["value"]; !val.error()) ci.value = val.get_double().value();
-                    items.push_back(ci);
-                }
-            }
-            const auto kr = fractional
-                                ? routing_core::KnapsackSolver::solveFractional(items, capacity_kg)
-                                : routing_core::KnapsackSolver::solve01(items, capacity_kg);
-            std::ostringstream os;
-            os << std::fixed << std::setprecision(3)
-               << "{\"ok\":true,\"num_selected\":" << kr.selected.size()
-               << ",\"total_weight_kg\":" << kr.total_weight_kg
-               << ",\"total_value\":" << kr.total_value
-               << ",\"compute_time_us\":" << kr.compute_time_us
-               << ",\"selected\":[";
-            for (std::size_t i = 0; i < kr.selected.size(); ++i) {
-                if (i > 0) os << ',';
-                os << "{\"item_id\":" << kr.selected[i].item_id
-                   << ",\"fraction\":" << kr.selected[i].fraction
-                   << ",\"used_weight_kg\":" << kr.selected[i].used_weight_kg
-                   << ",\"gained_value\":" << kr.selected[i].gained_value << "}";
-            }
-            os << "]}";
-            out_resp = build_http_response(200, "OK", os.str());
-        } catch (...) {
-            out_resp = build_http_response(400, "Bad Request", "{\"ok\":false,\"error\":\"Invalid JSON payload\"}");
-        }
-        return;
-    }
-
     out_resp = build_http_response(404, "Not Found", "{\"ok\":false,\"error\":\"Endpoint not found\"}");
 }
 
@@ -367,7 +255,6 @@ int main(int argc, char* argv[]) {
         std::cerr << "[enrutador_server] Error al cargar grafo: " << graph_path << "\n";
         return 1;
     }
-    engine.prepararCch(0, false);
 
 #ifdef _WIN32
     WSADATA wsa_data{};

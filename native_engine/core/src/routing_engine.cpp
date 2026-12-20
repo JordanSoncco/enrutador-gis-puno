@@ -1,10 +1,5 @@
 #include "routing_core/accelerator.hpp"
 
-#include "routing_core/astar_bidirectional.hpp"
-#include "routing_core/bellman_ford_energy.hpp"
-#include "routing_core/cch_accelerator.hpp"
-#include "routing_core/mst_solver.hpp"
-#include "routing_core/municipal_analytics.hpp"
 #include "routing_core/prv2_io.hpp"
 #include "routing_core/tsp_solver.hpp"
 
@@ -304,15 +299,16 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
         ctx.heapPush(0.0f, s);
     } else {
         const EdgeInfo info = g.edgeInfo(origin.edge_id);
-        const float w = optimize_time ? info.travel_time_s : info.distance_m;
+        const float w_uv = costo_arista_dijkstra(info.distance_m, info.travel_time_s, info.dz_dm, optimize_time);
+        const float w_vu = costo_arista_dijkstra(info.distance_m, info.travel_time_s, static_cast<std::int16_t>(-info.dz_dm), optimize_time);
         const float t = static_cast<float>(std::clamp(origin.fraction_t, 0.0, 1.0));
         if ((info.flags_uv & mode_mask) == 0 && !g.isNodeBlocked(info.v)) {
-            const float c_v = (1.0f - t) * w;
+            const float c_v = (1.0f - t) * w_uv;
             ctx.setDist(info.v, c_v, INVALID_NODE, origin.edge_id);
             ctx.heapPush(c_v, info.v);
         }
         if ((info.flags_vu & mode_mask) == 0 && !g.isNodeBlocked(info.u)) {
-            const float c_u = t * w;
+            const float c_u = t * w_vu;
             if (c_u < ctx.getDist(info.u)) {
                 ctx.setDist(info.u, c_u, INVALID_NODE, origin.edge_id);
                 ctx.heapPush(c_u, info.u);
@@ -332,7 +328,7 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
         g.forEachOutgoing(u, [&](const EdgeCSR& ed) {
             if ((ed.flags & mode_mask) != 0) return;
             if (g.isEdgeBlocked(ed.base_edge_id) || g.isNodeBlocked(ed.target)) return;
-            const float w = optimize_time ? ed.travel_time_s : ed.distance_m;
+            const float w = costo_arista_dijkstra(ed.distance_m, ed.travel_time_s, ed.delta_z_dm, optimize_time);
             const float nd = d_cur + w;
             if (nd < ctx.getDist(ed.target)) {
                 ctx.setDist(ed.target, nd, u, ed.base_edge_id);
@@ -359,14 +355,15 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
             }
         } else {
             const EdgeInfo info = g.edgeInfo(tg.edge_id);
-            const double w = optimize_time ? info.travel_time_s : info.distance_m;
+            const double w_uv = costo_arista_dijkstra(info.distance_m, info.travel_time_s, info.dz_dm, optimize_time);
+            const double w_vu = costo_arista_dijkstra(info.distance_m, info.travel_time_s, static_cast<std::int16_t>(-info.dz_dm), optimize_time);
             const double tf = std::clamp(tg.fraction_t, 0.0, 1.0);
 
             // Caso 1: origin y target estan proyectados sobre la MISMA arista sin salir de ella
             if (origin.node_ext <= 0 && origin.edge_id == tg.edge_id) {
                 const double to = std::clamp(origin.fraction_t, 0.0, 1.0);
                 if (tf >= to && ((info.flags_uv & mode_mask) == 0)) {
-                    const double d_same = (tf - to) * w;
+                    const double d_same = (tf - to) * w_uv;
                     if (d_same < best) {
                         best = d_same;
                         best_exit = INVALID_NODE;
@@ -374,7 +371,7 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
                     }
                 }
                 if (tf <= to && ((info.flags_vu & mode_mask) == 0)) {
-                    const double d_same = (to - tf) * w;
+                    const double d_same = (to - tf) * w_vu;
                     if (d_same < best) {
                         best = d_same;
                         best_exit = INVALID_NODE;
@@ -387,7 +384,7 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
             if ((info.flags_uv & mode_mask) == 0 && !g.isNodeBlocked(info.u)) {
                 const float du = ctx.getDist(info.u);
                 if (std::isfinite(du)) {
-                    const double cand = static_cast<double>(du) + tf * w;
+                    const double cand = static_cast<double>(du) + tf * w_uv;
                     if (cand < best) {
                         best = cand;
                         best_exit = info.u;
@@ -398,7 +395,7 @@ void DijkstraCSRAccelerator::dijkstraOneToMany(
             if ((info.flags_vu & mode_mask) == 0 && !g.isNodeBlocked(info.v)) {
                 const float dv = ctx.getDist(info.v);
                 if (std::isfinite(dv)) {
-                    const double cand = static_cast<double>(dv) + (1.0 - tf) * w;
+                    const double cand = static_cast<double>(dv) + (1.0 - tf) * w_vu;
                     if (cand < best) {
                         best = cand;
                         best_exit = info.v;
@@ -585,9 +582,7 @@ void appendLegToRouteResult(const GrafoVialCSR& g,
 // ---------------------------------------------------------------------------
 // RoutingEngine
 // ---------------------------------------------------------------------------
-RoutingEngine::RoutingEngine()
-    : accel_(std::make_unique<BidirectionalAStarAccelerator>()),
-      cch_accel_(std::make_unique<CchAccelerator>()) {}
+RoutingEngine::RoutingEngine() = default;
 
 RoutingEngine::~RoutingEngine() = default;
 
@@ -679,10 +674,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
                                                   bool optimize_time) {
     const auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
-    res.stats.solver_code =
-        (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ)
-            ? (deliveries.size() > 1 ? SOLVER_DIJKSTRA_VORAZ : SOLVER_DIJKSTRA_CSR)
-            : (routing_mode_ == ROUTING_MODE_CCH_FASE4 ? SOLVER_CCH : SOLVER_ASTAR_BIDIR);
+    res.stats.solver_code = SOLVER_DIJKSTRA_CSR;
     last_primary_edges_.clear();
     last_primary_maneuvers_.clear();
     if (deliveries.empty()) return res;
@@ -697,10 +689,29 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
     std::vector<TraversedSeg> segs;
     std::vector<EdgeId> used_edges;
 
-    // Modo legacy comparativo (Dijkstra CSR + TSP Voraz) o modo A* + Voraz
-    if (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ || routing_mode_ == ROUTING_MODE_ASTAR_VORAZ) {
-        const IAceleradorRuteo* p2p_solver =
-            (routing_mode_ == ROUTING_MODE_ASTAR_VORAZ) ? accel_.get() : &dijkstra_accel_;
+    // 1 parada: consulta directa 1->1 estrictamente con Dijkstra Min-Heap (Unidad I)
+    if (deliveries.size() == 1) {
+        PointToPointPath leg;
+        if (dijkstra_accel_.shortestPathOneToOne(grafo_, origin, deliveries[0], mode_mask, optimize_time, leg) && leg.found) {
+            total_expanded = leg.nodes_expanded;
+            appendLegToRouteResult(grafo_, origin, deliveries[0], leg, res, &segs, &used_edges);
+            res.delivery_order.push_back(deliveries[0].stop_id);
+        } else {
+            total_expanded = leg.nodes_expanded;
+            res.unreachable.push_back(deliveries[0].stop_id);
+        }
+        last_primary_edges_ = std::move(used_edges);
+        last_primary_maneuvers_ = buildManeuversFromSegments(segs);
+        res.stats.solver_code = SOLVER_DIJKSTRA_CSR;
+        const auto t1 = std::chrono::steady_clock::now();
+        res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
+        res.stats.nodes_expanded = total_expanded;
+        return res;
+    }
+
+    // Modo comparativo baseline Unidad I (Dijkstra Min-Heap + TSP Voraz)
+    if (routing_mode_ == ROUTING_MODE_DIJKSTRA_VORAZ) {
+        res.stats.solver_code = SOLVER_DIJKSTRA_VORAZ;
         std::vector<bool> visitado(deliveries.size(), false);
         ProjectedStop actual = origin;
         for (std::size_t paso = 0; paso < deliveries.size(); ++paso) {
@@ -731,7 +742,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
 
             const std::size_t j_sel = orig_indices[static_cast<std::size_t>(best_k)];
             PointToPointPath leg;
-            if (!p2p_solver->shortestPathOneToOne(
+            if (!dijkstra_accel_.shortestPathOneToOne(
                     grafo_, actual, deliveries[j_sel], mode_mask, optimize_time, leg) ||
                 !leg.found) {
                 break;
@@ -753,48 +764,12 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
         return res;
     }
 
-    // Modo AUTO_FASE3 / CCH_FASE4:
-    const bool use_cch = (routing_mode_ == ROUTING_MODE_CCH_FASE4);
-    const IAceleradorRuteo* leg_solver = use_cch ? static_cast<const IAceleradorRuteo*>(cch_accel_.get()) : accel_.get();
-
-    //  - 1 parada: consulta directa 1->1 sin Dijkstra previo
-    if (deliveries.size() == 1) {
-        PointToPointPath leg;
-        if (leg_solver->shortestPathOneToOne(grafo_, origin, deliveries[0], mode_mask, optimize_time, leg) && leg.found) {
-            total_expanded = leg.nodes_expanded;
-            appendLegToRouteResult(grafo_, origin, deliveries[0], leg, res, &segs, &used_edges);
-            res.delivery_order.push_back(deliveries[0].stop_id);
-        } else {
-            total_expanded = leg.nodes_expanded;
-            res.unreachable.push_back(deliveries[0].stop_id);
-        }
-        last_primary_edges_ = std::move(used_edges);
-        last_primary_maneuvers_ = buildManeuversFromSegments(segs);
-        res.stats.solver_code = use_cch ? SOLVER_CCH : SOLVER_ASTAR_BIDIR;
-        const auto t1 = std::chrono::steady_clock::now();
-        res.stats.compute_time_us = std::chrono::duration<double, std::micro>(t1 - t0).count();
-        res.stats.nodes_expanded = total_expanded;
-        return res;
-    }
-
-    //  - >= 2 paradas: filtrar alcanzables, matriz (M+1)x(M+1) + Held-Karp / SA+2-opt + reconstruccion exacta
+    // Modo predeterminado (>= 2 paradas): matriz dirigida via Dijkstra Min-Heap + Simulated Annealing 2-opt (Unidad II)
     std::vector<double> c0;
     std::vector<NodeId> ex0;
     std::vector<EdgeId> ee0;
-    if (use_cch && deliveries.size() <= 20) {
-        cch_accel_->ensureCustomized(grafo_, mode_mask, optimize_time);
-        c0.assign(deliveries.size(), INF_COST);
-        for (std::size_t j = 0; j < deliveries.size(); ++j) {
-            PointToPointPath p0;
-            if (cch_accel_->shortestPathOneToOne(grafo_, origin, deliveries[j], mode_mask, optimize_time, p0) && p0.found) {
-                c0[j] = p0.total_cost;
-            }
-            total_expanded += p0.nodes_expanded;
-        }
-    } else {
-        dijkstra_accel_.dijkstraOneToMany(grafo_, origin, deliveries, mode_mask, optimize_time, ctx_, c0, ex0, ee0);
-        total_expanded += ctx_.last_expanded;
-    }
+    dijkstra_accel_.dijkstraOneToMany(grafo_, origin, deliveries, mode_mask, optimize_time, ctx_, c0, ex0, ee0);
+    total_expanded += ctx_.last_expanded;
 
     std::vector<std::size_t> reach_idx;
     std::vector<ProjectedStop> reach_stops;
@@ -811,54 +786,34 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
     const std::size_t m = reach_stops.size();
     if (m == 1) {
         PointToPointPath leg;
-        if (leg_solver->shortestPathOneToOne(grafo_, origin, reach_stops[0], mode_mask, optimize_time, leg) && leg.found) {
+        if (dijkstra_accel_.shortestPathOneToOne(grafo_, origin, reach_stops[0], mode_mask, optimize_time, leg) && leg.found) {
             total_expanded += leg.nodes_expanded;
             appendLegToRouteResult(grafo_, origin, reach_stops[0], leg, res, &segs, &used_edges);
             res.delivery_order.push_back(reach_stops[0].stop_id);
         } else {
             unreach_flag[reach_idx[0]] = true;
         }
-        res.stats.solver_code = use_cch ? SOLVER_CCH : SOLVER_ASTAR_BIDIR;
+        res.stats.solver_code = SOLVER_DIJKSTRA_CSR;
     } else if (m >= 2) {
         std::vector<std::vector<double>> dist_mat(m + 1, std::vector<double>(m + 1, INF_COST));
         dist_mat[0][0] = 0.0;
         for (std::size_t j = 0; j < m; ++j) dist_mat[0][j + 1] = c0[reach_idx[j]];
 
-        if (use_cch && m <= 20) {
-            for (std::size_t i = 0; i < m; ++i) {
-                dist_mat[i + 1][i + 1] = 0.0;
-                for (std::size_t j = 0; j < m; ++j) {
-                    if (i == j) continue;
-                    PointToPointPath pij;
-                    if (cch_accel_->shortestPathOneToOne(grafo_, reach_stops[i], reach_stops[j], mode_mask, optimize_time, pij) && pij.found) {
-                        dist_mat[i + 1][j + 1] = pij.total_cost;
-                    }
-                    total_expanded += pij.nodes_expanded;
-                }
-            }
-        } else {
-            std::vector<double> ci;
-            std::vector<NodeId> exi;
-            std::vector<EdgeId> eei;
-            for (std::size_t i = 0; i < m; ++i) {
-                dijkstra_accel_.dijkstraOneToMany(
-                    grafo_, reach_stops[i], reach_stops, mode_mask, optimize_time, ctx_, ci, exi, eei);
-                total_expanded += ctx_.last_expanded;
-                dist_mat[i + 1][i + 1] = 0.0;
-                for (std::size_t j = 0; j < m; ++j) {
-                    if (i != j) dist_mat[i + 1][j + 1] = ci[j];
-                }
+        std::vector<double> ci;
+        std::vector<NodeId> exi;
+        std::vector<EdgeId> eei;
+        for (std::size_t i = 0; i < m; ++i) {
+            dijkstra_accel_.dijkstraOneToMany(
+                grafo_, reach_stops[i], reach_stops, mode_mask, optimize_time, ctx_, ci, exi, eei);
+            total_expanded += ctx_.last_expanded;
+            dist_mat[i + 1][i + 1] = 0.0;
+            for (std::size_t j = 0; j < m; ++j) {
+                if (i != j) dist_mat[i + 1][j + 1] = ci[j];
             }
         }
 
         const TspOutput tsp = TspSolver::solve(dist_mat);
-        if (use_cch) {
-            res.stats.solver_code = (tsp.algorithm_code == SOLVER_ASTAR_SA_2OPT)
-                ? SOLVER_CCH_SA_2OPT
-                : SOLVER_CCH_HELD_KARP;
-        } else {
-            res.stats.solver_code = tsp.algorithm_code;
-        }
+        res.stats.solver_code = tsp.algorithm_code;
 
         for (std::size_t uidx : tsp.unreachable_indices) {
             if (uidx >= 1 && uidx <= m) unreach_flag[reach_idx[uidx - 1]] = true;
@@ -869,7 +824,7 @@ RouteResult RoutingEngine::calcularRutaProyectada(const ProjectedStop& origin,
             const std::size_t r_pos = tsp.order[k] - 1;
             const ProjectedStop& nxt = reach_stops[r_pos];
             PointToPointPath leg;
-            if (!leg_solver->shortestPathOneToOne(grafo_, actual, nxt, mode_mask, optimize_time, leg) || !leg.found) {
+            if (!dijkstra_accel_.shortestPathOneToOne(grafo_, actual, nxt, mode_mask, optimize_time, leg) || !leg.found) {
                 for (std::size_t rem = k; rem < tsp.order.size(); ++rem) {
                     unreach_flag[reach_idx[tsp.order[rem] - 1]] = true;
                 }
@@ -968,7 +923,7 @@ AlternativeRouteResult RoutingEngine::calcularRutasConAlternativa(const Projecte
         grafo_.forEachOutgoing(u, [&](const EdgeCSR& ed) {
             if ((ed.flags & mode_mask) != 0) return;
             if (grafo_.isEdgeBlocked(ed.base_edge_id) || grafo_.isNodeBlocked(ed.target)) return;
-            const float base_w = optimize_time ? ed.travel_time_s : ed.distance_m;
+            const float base_w = costo_arista_dijkstra(ed.distance_m, ed.travel_time_s, ed.delta_z_dm, optimize_time);
             const float mult = (ed.base_edge_id < pen.size() && pen[ed.base_edge_id]) ? 1.65f : 1.0f;
             const float nd = d_cur + base_w * mult;
             if (nd < ctx_.getDist(ed.target)) {
@@ -1133,36 +1088,6 @@ void RoutingEngine::calcularEtasModos(const ProjectedStop& origin,
     last_primary_maneuvers_ = saved_maneuvers;
 }
 
-CchStats RoutingEngine::prepararCch(std::uint8_t mode_mask, bool optimize_time) {
-    cch_accel_->ensureCustomized(grafo_, mode_mask, optimize_time);
-    return cch_accel_->stats();
-}
-
-CchStats RoutingEngine::estadisticasCch() const {
-    return cch_accel_->stats();
-}
-
-MstResult RoutingEngine::calcularMstSector(const MstOptions& opts) const {
-    return MstSolver::solve(grafo_, opts);
-}
-
-EnergyRouteResult RoutingEngine::calcularRutaEnergeticaBellmanFord(const ProjectedStop& origin,
-                                                                   const ProjectedStop& target,
-                                                                   std::uint8_t mode_mask,
-                                                                   const EnergyModelParams& params) const {
-    return BellmanFordEnergySolver::solve(grafo_, origin, target, mode_mask, params);
-}
-
-PavingBudgetResult RoutingEngine::optimizarPresupuestoAsfaltado(double min_lat,
-                                                                 double min_lon,
-                                                                 double max_lat,
-                                                                 double max_lon,
-                                                                 double budget_soles,
-                                                                 std::uint32_t max_projects) const {
-    return MunicipalAnalytics::optimizePavingBudget(
-        grafo_, min_lat, min_lon, max_lat, max_lon, budget_soles, max_projects);
-}
-
 void RoutingEngine::calcularDijkstraLegacy(std::int32_t inicio_ext,
                                            const std::vector<std::int32_t>& objetivos_ext,
                                            std::uint8_t mode_mask,
@@ -1298,14 +1223,25 @@ bool RoutingEngine::existeCodigoCatastralBloom(const std::string& cod_cat) {
     return search_index_.mightContainCadastreCode(cod_cat);
 }
 
-std::vector<SearchItem> RoutingEngine::buscarPrefijo(const std::string& query, std::uint8_t kind_mask, std::size_t limit) {
+std::vector<SearchItem> RoutingEngine::buscarPrefijo(const std::string& query,
+                                                     std::uint8_t kind_mask,
+                                                     std::size_t limit,
+                                                     bool has_ref,
+                                                     double ref_lat,
+                                                     double ref_lon) {
     ensureSearchIndexUpToDate();
-    return search_index_.searchPrefix(query, kind_mask, limit);
+    return search_index_.searchPrefix(query, kind_mask, limit, has_ref, ref_lat, ref_lon);
 }
 
-bool RoutingEngine::centroJiron(const std::string& jiron, double& lat, double& lon, std::uint32_t& edge_count) {
+bool RoutingEngine::centroJiron(const std::string& jiron,
+                                double& lat,
+                                double& lon,
+                                std::uint32_t& edge_count,
+                                bool has_ref,
+                                double ref_lat,
+                                double ref_lon) {
     ensureSearchIndexUpToDate();
-    return search_index_.centroJiron(jiron, lat, lon, edge_count);
+    return search_index_.centroJiron(jiron, lat, lon, edge_count, has_ref, ref_lat, ref_lon);
 }
 
 SearchStats RoutingEngine::estadisticasBusqueda() {

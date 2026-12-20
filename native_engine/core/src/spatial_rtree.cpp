@@ -227,9 +227,11 @@ void FlatRTree::evaluateEdge(const GrafoVialCSR& g,
                              double lon,
                              double heading_deg,
                              std::uint8_t mode_mask,
+                             bool require_main_scc,
                              double& best_score,
                              SnapResult& best) const {
     if (!g.edgeUsable(eid)) return;
+    if (require_main_scc && !g.isEdgeInMainScc(eid)) return;
     const EdgeInfo info = g.edgeInfo(eid);
 
     const bool uv_ok = ((info.flags_uv & mode_mask) == 0);
@@ -313,13 +315,13 @@ void FlatRTree::evaluateEdge(const GrafoVialCSR& g,
     }
 }
 
-SnapResult FlatRTree::mapMatch(const GrafoVialCSR& g,
-                               double lat,
-                               double lon,
-                               double heading_deg,
-                               double max_meters,
-                               std::uint8_t mode_mask) const {
-    ensureUpToDate(g);
+SnapResult FlatRTree::mapMatchPass(const GrafoVialCSR& g,
+                                   double lat,
+                                   double lon,
+                                   double heading_deg,
+                                   double max_meters,
+                                   std::uint8_t mode_mask,
+                                   bool require_main_scc) const {
     SnapResult best;
     double best_score = max_meters + 25.0; // margen para penalizacion de heading, luego filtramos dist_m <= max_meters
 
@@ -342,7 +344,7 @@ SnapResult FlatRTree::mapMatch(const GrafoVialCSR& g,
             if (lb > best_score || lb > max_meters) break;
 
             if (is_leaf_item) {
-                evaluateEdge(g, leaf_items_[idx].edge_id, lat, lon, heading_deg, mode_mask, best_score, best);
+                evaluateEdge(g, leaf_items_[idx].edge_id, lat, lon, heading_deg, mode_mask, require_main_scc, best_score, best);
                 continue;
             }
 
@@ -372,7 +374,7 @@ SnapResult FlatRTree::mapMatch(const GrafoVialCSR& g,
         const BBoxF b = computeEdgeBBox(g, eid);
         const double lb = pointToBBoxLowerBoundM(lat, lon, b);
         if (lb <= best_score && lb <= max_meters) {
-            evaluateEdge(g, eid, lat, lon, heading_deg, mode_mask, best_score, best);
+            evaluateEdge(g, eid, lat, lon, heading_deg, mode_mask, require_main_scc, best_score, best);
         }
     }
 
@@ -380,6 +382,21 @@ SnapResult FlatRTree::mapMatch(const GrafoVialCSR& g,
         return SnapResult{};
     }
     return best;
+}
+
+SnapResult FlatRTree::mapMatch(const GrafoVialCSR& g,
+                               double lat,
+                               double lon,
+                               double heading_deg,
+                               double max_meters,
+                               std::uint8_t mode_mask) const {
+    ensureUpToDate(g);
+    if (mode_mask != 0 && g.hasMainVehicularScc()) {
+        SnapResult res = mapMatchPass(g, lat, lon, heading_deg, max_meters, mode_mask, true);
+        if (res.found) return res;
+        return mapMatchPass(g, lat, lon, heading_deg, max_meters, mode_mask, false);
+    }
+    return mapMatchPass(g, lat, lon, heading_deg, max_meters, mode_mask, false);
 }
 
 void FlatRTree::queryBox(const GrafoVialCSR& g,
