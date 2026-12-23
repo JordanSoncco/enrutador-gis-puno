@@ -389,6 +389,17 @@ class RoutingEngineClient {
         'maxItems': maxItems,
       });
 
+  Future<String> exportarJironGeoJson(String nombreJiron, {LatLng? puntoReferencia}) =>
+      _isolate.call<String>('exportJironGeoJson', {
+        'jiron': nombreJiron,
+        'hasRef': puntoReferencia != null,
+        'refLat': puntoReferencia?.latitude ?? 0.0,
+        'refLon': puntoReferencia?.longitude ?? 0.0,
+      });
+
+  Future<String> exportarAristaGeoJson(int edgeId) =>
+      _isolate.call<String>('exportAristaGeoJson', {'edgeId': edgeId});
+
   CadastreAnalyzeOutput _unpackReport(Map<String, Object?> m) => CadastreAnalyzeOutput(
         ok: m['ok'] as bool,
         wasUtm19s: m['utm'] as bool,

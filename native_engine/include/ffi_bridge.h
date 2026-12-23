@@ -191,6 +191,13 @@ FFI_EXPORT int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
                                                int32_t max_items,
                                                char* out_json, int32_t cap_json);
 
+FFI_EXPORT int32_t motor_exportar_jiron_geojson(void* ptr, const char* nombre_jiron,
+                                                bool has_ref, double ref_lat, double ref_lon,
+                                                char* out_json, int32_t cap_json);
+
+FFI_EXPORT int32_t motor_exportar_arista_geojson(void* ptr, uint32_t edge_id,
+                                                 char* out_json, int32_t cap_json);
+
 /* =========================================================================
  * CONTRATO C ABI v2 - Configuracion de algoritmo multi-parada
  * ========================================================================= */

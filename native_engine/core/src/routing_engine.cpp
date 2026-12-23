@@ -1517,4 +1517,241 @@ std::string RoutingEngine::exportarOnewayBboxGeoJson(double min_lat,
     return os.str();
 }
 
+std::string RoutingEngine::exportarJironGeoJson(const std::string& nombre_jiron,
+                                                bool has_ref,
+                                                double ref_lat,
+                                                double ref_lon,
+                                                double enlace_max_m) const {
+    const std::string target_norm = normalizar_texto(nombre_jiron);
+    if (target_norm.empty()) return {};
+
+    struct SegRec {
+        EdgeId eid = INVALID_EDGE;
+        std::vector<double> la;
+        std::vector<double> lo;
+        double mid_lat = 0.0;
+        double mid_lon = 0.0;
+        double distance_m = 0.0;
+        bool blocked = false;
+        std::string name;
+    };
+
+    std::vector<SegRec> segs;
+    std::unordered_set<EdgeId> seen_edges;
+    const std::size_t pool_sz = grafo_.pool().size();
+    for (NameId nid = 0; nid < static_cast<NameId>(pool_sz); ++nid) {
+        const std::string_view raw_name = grafo_.pool().get(nid);
+        if (raw_name.empty()) continue;
+        if (normalizar_texto(raw_name) != target_norm) continue;
+        const auto eids = grafo_.aristasDeJiron(nid);
+        for (EdgeId eid : eids) {
+            if (!seen_edges.insert(eid).second) continue;
+            if (!grafo_.edgeUsable(eid)) continue;
+            std::vector<double> la, lo;
+            grafo_.edgeGeometry(eid, la, lo);
+            if (la.size() < 2 || lo.size() != la.size()) continue;
+            const EdgeInfo info = grafo_.edgeInfo(eid);
+            const std::size_t mid_idx = la.size() / 2;
+            SegRec rec;
+            rec.eid = eid;
+            rec.mid_lat = la[mid_idx];
+            rec.mid_lon = lo[mid_idx];
+            rec.distance_m = info.distance_m;
+            rec.blocked = grafo_.isEdgeBlocked(eid) || grafo_.isNodeBlocked(info.u) || grafo_.isNodeBlocked(info.v);
+            rec.name = std::string(raw_name);
+            rec.la = std::move(la);
+            rec.lo = std::move(lo);
+            segs.push_back(std::move(rec));
+        }
+    }
+    if (segs.empty()) return {};
+
+    // Clustering espacial single-linkage (BFS <= enlace_max_m) para no cortar avenidas largas
+    // y separar homonimas en distintas ciudades de la Region Puno.
+    const double max_link = std::max(100.0, enlace_max_m);
+    const std::size_t S = segs.size();
+    std::vector<std::uint8_t> visited(S, 0);
+    std::vector<std::vector<std::size_t>> clusters;
+    std::vector<std::size_t> queue;
+    queue.reserve(S);
+
+    auto segs_close = [&](const SegRec& a, const SegRec& b) -> bool {
+        if (equirect_m(a.mid_lat, a.mid_lon, b.mid_lat, b.mid_lon) <= max_link) return true;
+        if (equirect_m(a.la.front(), a.lo.front(), b.la.front(), b.lo.front()) <= max_link) return true;
+        if (equirect_m(a.la.front(), a.lo.front(), b.la.back(), b.lo.back()) <= max_link) return true;
+        if (equirect_m(a.la.back(), a.lo.back(), b.la.front(), b.lo.front()) <= max_link) return true;
+        if (equirect_m(a.la.back(), a.lo.back(), b.la.back(), b.lo.back()) <= max_link) return true;
+        return false;
+    };
+
+    for (std::size_t i = 0; i < S; ++i) {
+        if (visited[i]) continue;
+        visited[i] = 1;
+        queue.clear();
+        queue.push_back(i);
+        std::vector<std::size_t> comp;
+        for (std::size_t q = 0; q < queue.size(); ++q) {
+            const std::size_t cur = queue[q];
+            comp.push_back(cur);
+            for (std::size_t j = 0; j < S; ++j) {
+                if (!visited[j] && segs_close(segs[cur], segs[j])) {
+                    visited[j] = 1;
+                    queue.push_back(j);
+                }
+            }
+        }
+        clusters.push_back(std::move(comp));
+    }
+
+    std::size_t chosen = 0;
+    if (has_ref) {
+        double best_dist = 1e18;
+        for (std::size_t ci = 0; ci < clusters.size(); ++ci) {
+            double cmin = 1e18;
+            for (std::size_t idx : clusters[ci]) {
+                const double d = equirect_m(ref_lat, ref_lon, segs[idx].mid_lat, segs[idx].mid_lon);
+                if (d < cmin) cmin = d;
+            }
+            if (cmin < best_dist) {
+                best_dist = cmin;
+                chosen = ci;
+            }
+        }
+    } else {
+        std::size_t best_cnt = 0;
+        double best_m = -1.0;
+        for (std::size_t ci = 0; ci < clusters.size(); ++ci) {
+            double cm = 0.0;
+            for (std::size_t idx : clusters[ci]) cm += segs[idx].distance_m;
+            if (clusters[ci].size() > best_cnt || (clusters[ci].size() == best_cnt && cm > best_m)) {
+                best_cnt = clusters[ci].size();
+                best_m = cm;
+                chosen = ci;
+            }
+        }
+    }
+
+    const auto& cl = clusters[chosen];
+    double min_lat = 90.0, max_lat = -90.0, min_lon = 180.0, max_lon = -180.0;
+    double sum_lat = 0.0, sum_lon = 0.0, total_m = 0.0;
+    std::size_t blocked_cnt = 0;
+    for (std::size_t idx : cl) {
+        const auto& r = segs[idx];
+        total_m += r.distance_m;
+        if (r.blocked) ++blocked_cnt;
+        sum_lat += r.mid_lat;
+        sum_lon += r.mid_lon;
+        for (std::size_t k = 0; k < r.la.size(); ++k) {
+            if (r.la[k] < min_lat) min_lat = r.la[k];
+            if (r.la[k] > max_lat) max_lat = r.la[k];
+            if (r.lo[k] < min_lon) min_lon = r.lo[k];
+            if (r.lo[k] > max_lon) max_lon = r.lo[k];
+        }
+    }
+    const double avg_lat = sum_lat / static_cast<double>(cl.size());
+    const double avg_lon = sum_lon / static_cast<double>(cl.size());
+
+    // Anclar el centro exactamente sobre un punto real del cluster mas cercano al centroide
+    double anchor_lat = segs[cl.front()].mid_lat;
+    double anchor_lon = segs[cl.front()].mid_lon;
+    double best_anchor_d = 1e18;
+    for (std::size_t idx : cl) {
+        const auto& r = segs[idx];
+        for (std::size_t k = 0; k < r.la.size(); ++k) {
+            const double d = equirect_m(avg_lat, avg_lon, r.la[k], r.lo[k]);
+            if (d < best_anchor_d) {
+                best_anchor_d = d;
+                anchor_lat = r.la[k];
+                anchor_lon = r.lo[k];
+            }
+        }
+    }
+
+    std::string display_name_esc;
+    append_json_escaped(display_name_esc, segs[cl.front()].name);
+
+    std::ostringstream os;
+    os.precision(6);
+    os << std::fixed
+       << "{\"type\":\"FeatureCollection\",\"bbox\":["
+       << min_lon << ',' << min_lat << ',' << max_lon << ',' << max_lat
+       << "],\"properties\":{\"name\":" << display_name_esc
+       << ",\"segments\":" << cl.size()
+       << ",\"total_meters\":" << total_m
+       << ",\"center_lat\":" << anchor_lat
+       << ",\"center_lon\":" << anchor_lon
+       << ",\"blocked_segments\":" << blocked_cnt
+       << ",\"any_blocked\":" << (blocked_cnt > 0 ? "true" : "false")
+       << "},\"features\":[";
+
+    for (std::size_t fi = 0; fi < cl.size(); ++fi) {
+        const auto& r = segs[cl[fi]];
+        if (fi > 0) os << ',';
+        std::string j_esc;
+        append_json_escaped(j_esc, r.name);
+        os << "{\"type\":\"Feature\",\"properties\":{\"edge_id\":" << r.eid
+           << ",\"jiron\":" << j_esc
+           << ",\"metros\":" << r.distance_m
+           << ",\"blocked\":" << (r.blocked ? "true" : "false")
+           << "},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[";
+        for (std::size_t k = 0; k < r.la.size(); ++k) {
+            if (k > 0) os << ',';
+            append_coord_pair(os, r.la[k], r.lo[k]);
+        }
+        os << "]}}";
+    }
+    os << "]}";
+    return os.str();
+}
+
+std::string RoutingEngine::exportarAristaGeoJson(EdgeId edge_id) const {
+    if (edge_id >= grafo_.totalEdgeIds() || !grafo_.edgeUsable(edge_id)) return {};
+    std::vector<double> la, lo;
+    grafo_.edgeGeometry(edge_id, la, lo);
+    if (la.size() < 2 || lo.size() != la.size()) return {};
+
+    const EdgeInfo info = grafo_.edgeInfo(edge_id);
+    const bool blocked = grafo_.isEdgeBlocked(edge_id) || grafo_.isNodeBlocked(info.u) || grafo_.isNodeBlocked(info.v);
+    double min_lat = 90.0, max_lat = -90.0, min_lon = 180.0, max_lon = -180.0;
+    for (std::size_t k = 0; k < la.size(); ++k) {
+        if (la[k] < min_lat) min_lat = la[k];
+        if (la[k] > max_lat) max_lat = la[k];
+        if (lo[k] < min_lon) min_lon = lo[k];
+        if (lo[k] > max_lon) max_lon = lo[k];
+    }
+    const std::size_t mid_idx = la.size() / 2;
+    const double anchor_lat = la[mid_idx];
+    const double anchor_lon = lo[mid_idx];
+
+    std::string j_esc, cc_esc;
+    append_json_escaped(j_esc, grafo_.pool().get(info.name));
+    const std::string_view cc = grafo_.edgeCodCat(edge_id);
+    append_json_escaped(cc_esc, cc);
+
+    std::ostringstream os;
+    os.precision(6);
+    os << std::fixed
+       << "{\"type\":\"FeatureCollection\",\"bbox\":["
+       << min_lon << ',' << min_lat << ',' << max_lon << ',' << max_lat
+       << "],\"properties\":{\"name\":" << j_esc
+       << ",\"cod_cat\":" << cc_esc
+       << ",\"segments\":1,\"total_meters\":" << info.distance_m
+       << ",\"center_lat\":" << anchor_lat
+       << ",\"center_lon\":" << anchor_lon
+       << ",\"blocked_segments\":" << (blocked ? 1 : 0)
+       << ",\"any_blocked\":" << (blocked ? "true" : "false")
+       << "},\"features\":[{\"type\":\"Feature\",\"properties\":{\"edge_id\":" << edge_id
+       << ",\"jiron\":" << j_esc
+       << ",\"cod_cat\":" << cc_esc
+       << ",\"metros\":" << info.distance_m
+       << ",\"blocked\":" << (blocked ? "true" : "false")
+       << "},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[";
+    for (std::size_t k = 0; k < la.size(); ++k) {
+        if (k > 0) os << ',';
+        append_coord_pair(os, la[k], lo[k]);
+    }
+    os << "]}}]}";
+    return os.str();
+}
+
 }  // namespace routing_core

@@ -465,6 +465,38 @@ typedef MotorExportarGeoJsonCapaDart = int Function(
   int,
 );
 
+typedef _MotorExportarJironGeoJsonC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<Utf8>,
+  ffi.Bool,
+  ffi.Double,
+  ffi.Double,
+  ffi.Pointer<Utf8>,
+  ffi.Int32,
+);
+typedef MotorExportarJironGeoJsonDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Pointer<Utf8>,
+  bool,
+  double,
+  double,
+  ffi.Pointer<Utf8>,
+  int,
+);
+
+typedef _MotorExportarAristaGeoJsonC = ffi.Int32 Function(
+  ffi.Pointer<ffi.Void>,
+  ffi.Uint32,
+  ffi.Pointer<Utf8>,
+  ffi.Int32,
+);
+typedef MotorExportarAristaGeoJsonDart = int Function(
+  ffi.Pointer<ffi.Void>,
+  int,
+  ffi.Pointer<Utf8>,
+  int,
+);
+
 typedef _MotorFijarAlgoritmoRuteoC = ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Int32);
 typedef MotorFijarAlgoritmoRuteoDart = void Function(ffi.Pointer<ffi.Void>, int);
 
@@ -562,6 +594,8 @@ class RoutingFfiRaw {
   late final MotorCentroJironCercaDart motorCentroJironCerca;
   late final MotorObtenerCoordNodoDart motorObtenerCoordNodo;
   late final MotorExportarGeoJsonCapaDart motorExportarGeoJsonCapa;
+  late final MotorExportarJironGeoJsonDart motorExportarJironGeoJson;
+  late final MotorExportarAristaGeoJsonDart motorExportarAristaGeoJson;
 
   // v2 configuracion de algoritmo multi-parada
   late final MotorFijarAlgoritmoRuteoDart motorFijarAlgoritmoRuteo;
@@ -638,6 +672,12 @@ class RoutingFfiRaw {
     motorExportarGeoJsonCapa = dylib
         .lookupFunction<_MotorExportarGeoJsonCapaC, MotorExportarGeoJsonCapaDart>(
             'motor_exportar_geojson_capa');
+    motorExportarJironGeoJson = dylib
+        .lookupFunction<_MotorExportarJironGeoJsonC, MotorExportarJironGeoJsonDart>(
+            'motor_exportar_jiron_geojson');
+    motorExportarAristaGeoJson = dylib
+        .lookupFunction<_MotorExportarAristaGeoJsonC, MotorExportarAristaGeoJsonDart>(
+            'motor_exportar_arista_geojson');
     motorFijarAlgoritmoRuteo = dylib
         .lookupFunction<_MotorFijarAlgoritmoRuteoC, MotorFijarAlgoritmoRuteoDart>(
             'motor_fijar_algoritmo_ruteo');

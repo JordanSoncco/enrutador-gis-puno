@@ -451,6 +451,76 @@ class DirectNativeEngine {
     }
   }
 
+  String exportarJironGeoJson(String nombreJiron, {LatLng? puntoReferencia}) {
+    final pNom = nombreJiron.toNativeUtf8();
+    int cap = 32768;
+    ffi.Pointer<ffi.Uint8> pBuf = calloc<ffi.Uint8>(cap);
+    try {
+      final hasRef = puntoReferencia != null;
+      final rLat = puntoReferencia?.latitude ?? 0.0;
+      final rLon = puntoReferencia?.longitude ?? 0.0;
+      int needed = raw.motorExportarJironGeoJson(
+        _ptr,
+        pNom,
+        hasRef,
+        rLat,
+        rLon,
+        pBuf.cast<Utf8>(),
+        cap,
+      );
+      if (needed <= 0) return '';
+      if (needed >= cap) {
+        calloc.free(pBuf);
+        cap = needed + 64;
+        pBuf = calloc<ffi.Uint8>(cap);
+        needed = raw.motorExportarJironGeoJson(
+          _ptr,
+          pNom,
+          hasRef,
+          rLat,
+          rLon,
+          pBuf.cast<Utf8>(),
+          cap,
+        );
+      }
+      if (needed <= 0) return '';
+      return pBuf.cast<Utf8>().toDartString();
+    } finally {
+      calloc.free(pNom);
+      calloc.free(pBuf);
+    }
+  }
+
+  String exportarAristaGeoJson(int edgeId) {
+    if (edgeId < 0) return '';
+    int cap = 8192;
+    ffi.Pointer<ffi.Uint8> pBuf = calloc<ffi.Uint8>(cap);
+    try {
+      int needed = raw.motorExportarAristaGeoJson(
+        _ptr,
+        edgeId,
+        pBuf.cast<Utf8>(),
+        cap,
+      );
+      if (needed <= 0) return '';
+      if (needed >= cap) {
+        calloc.free(pBuf);
+        cap = needed + 64;
+        pBuf = calloc<ffi.Uint8>(cap);
+        needed = raw.motorExportarAristaGeoJson(
+          _ptr,
+          edgeId,
+          pBuf.cast<Utf8>(),
+          cap,
+        );
+      }
+      if (needed <= 0) return '';
+      return pBuf.cast<Utf8>().toDartString();
+    } finally {
+      calloc.free(pBuf);
+    }
+  }
+
   bool cargarArchivo(String ruta) {
     final p = ruta.toNativeUtf8();
     try {
@@ -1257,6 +1327,21 @@ class RoutingEngineIsolate {
               maxItems: args['maxItems'] as int,
             );
             hostPort.send(<Object?>[id, true, gj]);
+            break;
+          case 'exportJironGeoJson':
+            final hasRefE = args['hasRef'] == true;
+            final refPtE = hasRefE
+                ? LatLng((args['refLat'] as num).toDouble(), (args['refLon'] as num).toDouble())
+                : null;
+            final gjJ = engine.exportarJironGeoJson(
+              args['jiron'] as String,
+              puntoReferencia: refPtE,
+            );
+            hostPort.send(<Object?>[id, true, gjJ]);
+            break;
+          case 'exportAristaGeoJson':
+            final gjA = engine.exportarAristaGeoJson(args['edgeId'] as int);
+            hostPort.send(<Object?>[id, true, gjA]);
             break;
           case 'rutaAlternativa':
             final oA = (args['origin'] as Map).cast<String, Object?>();

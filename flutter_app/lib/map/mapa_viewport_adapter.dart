@@ -17,6 +17,7 @@ class MapaCapasSnapshot {
   final String nodosDebugGeoJson;
   final Map<String, Object?> poisGeoJson;
   final String onewayGeoJson;
+  final String resaltadoBusquedaGeoJson;
   final bool mostrarMalla;
   final bool mostrarNodos;
 
@@ -32,6 +33,7 @@ class MapaCapasSnapshot {
     required this.nodosDebugGeoJson,
     this.poisGeoJson = const {'type': 'FeatureCollection', 'features': <Object?>[]},
     this.onewayGeoJson = '{"type":"FeatureCollection","features":[]}',
+    this.resaltadoBusquedaGeoJson = '{"type":"FeatureCollection","features":[]}',
     required this.mostrarMalla,
     required this.mostrarNodos,
   });
@@ -54,7 +56,11 @@ abstract interface class MapaViewportController {
     Duration duration = const Duration(milliseconds: 350),
   });
   Offset? toScreenLocation(LatLng point);
-  Future<void> fitBounds(GeoBounds bounds, {EdgeInsets padding = const EdgeInsets.all(48)});
+  Future<void> fitBounds(
+    GeoBounds bounds, {
+    EdgeInsets padding = const EdgeInsets.all(48),
+    double maxZoom = 16.5,
+  });
   Future<void> zoomBy(double delta);
   Future<void> aplicarCapas(MapaCapasSnapshot snapshot);
 }
@@ -91,6 +97,8 @@ class FakeMapaViewportController implements MapaViewportController {
   GeoBounds _bounds;
   MapaCapasSnapshot? ultimaInstantanea;
   int actualizacionesCapas = 0;
+  GeoBounds? ultimoFitBounds;
+  int fitBoundsCalls = 0;
 
   FakeMapaViewportController({
     required this._center,
@@ -152,9 +160,12 @@ class FakeMapaViewportController implements MapaViewportController {
   Future<void> fitBounds(
     GeoBounds bounds, {
     EdgeInsets padding = const EdgeInsets.all(48),
+    double maxZoom = 16.5,
   }) async {
     _bounds = bounds;
     _center = bounds.center;
+    ultimoFitBounds = bounds;
+    fitBoundsCalls++;
   }
 
   @override
@@ -270,9 +281,7 @@ class _FakeMapaViewportWidgetState extends State<_FakeMapaViewportWidget> {
           ),
         ),
         if (widget.mapOverlayBuilder != null)
-          Positioned.fill(
-            child: widget.mapOverlayBuilder!(context, _ctrl.toScreenLocation),
-          ),
+          widget.mapOverlayBuilder!(context, _ctrl.toScreenLocation),
       ],
     );
   }

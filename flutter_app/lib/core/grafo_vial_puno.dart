@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/calle_edge.dart';
 import '../models/esquina_node.dart';
 import '../models/modo_transporte.dart';
+import '../models/resaltado_busqueda.dart';
 import '../models/ruta_resultado.dart';
 import 'engine/routing_engine_client.dart';
 import 'engine/routing_ffi_raw.dart';
@@ -2623,6 +2624,231 @@ class GrafoVialPuno extends ChangeNotifier {
       return _isolateClient.centroJiron(nombreJiron, puntoReferencia: puntoReferencia);
     }
     return null;
+  }
+
+  /// Obtiene la geometría completa (clúster más cercano a [puntoReferencia]) de un jirón/avenida
+  /// para resaltarlo en el mapa. Usa C++20 vía Isolate en producción y fallback en memoria en tests.
+  Future<ResaltadoBusqueda?> obtenerResaltadoJironAsync(
+    String nombreJiron, {
+    LatLng? puntoReferencia,
+  }) async {
+    final canon = resolverNombreCanonicoJiron(nombreJiron);
+    final estaBloqueadoGlobal = _jironesBloqueados.contains(canon);
+    if (_usarIsolate) {
+      final raw = await _isolateClient.exportarJironGeoJson(
+        canon,
+        puntoReferencia: puntoReferencia,
+      );
+      final parsed = ResaltadoBusqueda.desdeGeoJson(
+        raw,
+        tipo: TipoResaltadoBusqueda.jiron,
+        forzarBloqueado: estaBloqueadoGlobal,
+      );
+      if (parsed != null) return parsed;
+    }
+
+    // Fallback en memoria (tests unitarios/widget sin Isolate o calles recién trazadas)
+    final normObj = normalizarTexto(nombreJiron);
+    if (normObj.isEmpty) return null;
+    final tramos = <({CalleEdge calle, List<LatLng> pts, LatLng mid, bool bloq})>[];
+    for (final c in _calles) {
+      if (normalizarTexto(c.nombreJiron) != normObj) continue;
+      final pts = geometriaDeCalle(c);
+      if (pts.length < 2) continue;
+      tramos.add((
+        calle: c,
+        pts: pts,
+        mid: pts[pts.length ~/ 2],
+        bloq: estaBloqueadoGlobal || esCalleBloqueada(c),
+      ));
+    }
+    if (tramos.isEmpty) return null;
+
+    // Clustering espacial single-linkage (BFS <= 1200 m) igual que el motor C++20
+    const double enlaceMaxM = 1200.0;
+    final visitados = List<bool>.filled(tramos.length, false);
+    final clusters = <List<int>>[];
+    bool cercanos(
+      ({CalleEdge calle, List<LatLng> pts, LatLng mid, bool bloq}) a,
+      ({CalleEdge calle, List<LatLng> pts, LatLng mid, bool bloq}) b,
+    ) {
+      if (distanciaHaversine(a.mid, b.mid) <= enlaceMaxM) return true;
+      if (distanciaHaversine(a.pts.first, b.pts.first) <= enlaceMaxM) return true;
+      if (distanciaHaversine(a.pts.first, b.pts.last) <= enlaceMaxM) return true;
+      if (distanciaHaversine(a.pts.last, b.pts.first) <= enlaceMaxM) return true;
+      if (distanciaHaversine(a.pts.last, b.pts.last) <= enlaceMaxM) return true;
+      return false;
+    }
+
+    for (int i = 0; i < tramos.length; i++) {
+      if (visitados[i]) continue;
+      visitados[i] = true;
+      final cola = <int>[i];
+      for (int q = 0; q < cola.length; q++) {
+        final cur = cola[q];
+        for (int j = 0; j < tramos.length; j++) {
+          if (!visitados[j] && cercanos(tramos[cur], tramos[j])) {
+            visitados[j] = true;
+            cola.add(j);
+          }
+        }
+      }
+      clusters.add(cola);
+    }
+
+    List<int> elegido = clusters.first;
+    if (puntoReferencia != null && clusters.length > 1) {
+      double mejorDist = double.infinity;
+      for (final cl in clusters) {
+        double cmin = double.infinity;
+        for (final idx in cl) {
+          final d = distanciaHaversine(puntoReferencia, tramos[idx].mid);
+          if (d < cmin) cmin = d;
+        }
+        if (cmin < mejorDist) {
+          mejorDist = cmin;
+          elegido = cl;
+        }
+      }
+    } else if (clusters.length > 1) {
+      clusters.sort((a, b) => b.length.compareTo(a.length));
+      elegido = clusters.first;
+    }
+
+    return _construirResaltadoDesdeTramosMemoria(
+      tramosElegidos: [for (final idx in elegido) tramos[idx]],
+      tipo: TipoResaltadoBusqueda.jiron,
+      titulo: tramos[elegido.first].calle.nombreJiron,
+      forzarBloqueado: estaBloqueadoGlobal,
+    );
+  }
+
+  /// Obtiene la geometría de una sola arista (código catastral `COD_CAT` o tramo local tocado).
+  Future<ResaltadoBusqueda?> obtenerResaltadoAristaAsync({
+    int? edgeId,
+    int? uExt,
+    int? vExt,
+    String? tituloOverride,
+    String? subtituloOverride,
+    TipoResaltadoBusqueda tipo = TipoResaltadoBusqueda.catastro,
+  }) async {
+    if (_usarIsolate && edgeId != null && edgeId >= 0) {
+      final raw = await _isolateClient.exportarAristaGeoJson(edgeId);
+      final parsed = ResaltadoBusqueda.desdeGeoJson(
+        raw,
+        tipo: tipo,
+        tituloOverride: tituloOverride,
+        subtituloOverride: subtituloOverride,
+      );
+      if (parsed != null) return parsed;
+    }
+    if (uExt != null && vExt != null) {
+      final c = resolverCalleEntre(uExt, vExt);
+      if (c != null) {
+        final pts = geometriaDeCalle(c);
+        if (pts.length >= 2) {
+          return _construirResaltadoDesdeTramosMemoria(
+            tramosElegidos: [
+              (calle: c, pts: pts, mid: pts[pts.length ~/ 2], bloq: esCalleBloqueada(c)),
+            ],
+            tipo: tipo,
+            titulo: (tituloOverride != null && tituloOverride.trim().isNotEmpty)
+                ? tituloOverride.trim()
+                : c.nombreJiron,
+            subtituloOverride: subtituloOverride,
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  ResaltadoBusqueda _construirResaltadoDesdeTramosMemoria({
+    required List<({CalleEdge calle, List<LatLng> pts, LatLng mid, bool bloq})> tramosElegidos,
+    required TipoResaltadoBusqueda tipo,
+    required String titulo,
+    String? subtituloOverride,
+    bool forzarBloqueado = false,
+  }) {
+    final todosPts = <LatLng>[];
+    double sumLat = 0.0;
+    double sumLon = 0.0;
+    double totalM = 0.0;
+    int bloqCount = 0;
+    final features = <Map<String, Object?>>[];
+
+    for (final t in tramosElegidos) {
+      todosPts.addAll(t.pts);
+      sumLat += t.mid.latitude;
+      sumLon += t.mid.longitude;
+      totalM += t.calle.metros;
+      if (t.bloq) bloqCount++;
+      features.add({
+        'type': 'Feature',
+        'properties': {
+          'jiron': t.calle.nombreJiron,
+          'metros': t.calle.metros,
+          'blocked': t.bloq,
+        },
+        'geometry': {
+          'type': 'LineString',
+          'coordinates': [
+            for (final p in t.pts) [p.longitude, p.latitude],
+          ],
+        },
+      });
+    }
+
+    final limites = GeoBounds.fromPoints(todosPts);
+    final avg = LatLng(sumLat / tramosElegidos.length, sumLon / tramosElegidos.length);
+    LatLng ancla = tramosElegidos.first.mid;
+    double bestD = double.infinity;
+    for (final pt in todosPts) {
+      final d = distanciaHaversine(avg, pt);
+      if (d < bestD) {
+        bestD = d;
+        ancla = pt;
+      }
+    }
+
+    final anyBlocked = forzarBloqueado || bloqCount > 0;
+    final resumen = ResaltadoBusqueda.formatearResumenVia(
+      cuadras: tramosElegidos.length,
+      metros: totalM,
+      bloqueada: anyBlocked,
+      cuadrasBloqueadas: bloqCount,
+    );
+    final subtitulo = (subtituloOverride != null && subtituloOverride.trim().isNotEmpty)
+        ? '${subtituloOverride.trim()} • $resumen'
+        : resumen;
+
+    final geoJson = jsonEncode({
+      'type': 'FeatureCollection',
+      if (limites != null) 'bbox': [limites.west, limites.south, limites.east, limites.north],
+      'properties': {
+        'name': titulo,
+        'segments': tramosElegidos.length,
+        'total_meters': totalM,
+        'center_lat': ancla.latitude,
+        'center_lon': ancla.longitude,
+        'blocked_segments': bloqCount,
+        'any_blocked': anyBlocked,
+      },
+      'features': features,
+    });
+
+    return ResaltadoBusqueda(
+      tipo: tipo,
+      titulo: titulo,
+      subtitulo: subtitulo,
+      puntoAncla: ancla,
+      limites: limites,
+      geoJsonLineas: geoJson,
+      cuadras: tramosElegidos.length,
+      metrosTotales: totalM,
+      tieneBloqueos: anyBlocked,
+      cuadrasBloqueadas: bloqCount,
+    );
   }
 
   static bool _coincideTokensTexto(String queryNorm, String textoNorm) {

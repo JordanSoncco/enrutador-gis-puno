@@ -217,6 +217,12 @@ public:
                                          std::uint32_t max_items, bool como_nodos) const;
     std::string exportarOnewayBboxGeoJson(double min_lat, double min_lon, double max_lat, double max_lon,
                                            std::uint32_t max_items = 1500) const;
+    std::string exportarJironGeoJson(const std::string& nombre_jiron,
+                                     bool has_ref = false,
+                                     double ref_lat = 0.0,
+                                     double ref_lon = 0.0,
+                                     double enlace_max_m = 1200.0) const;
+    std::string exportarAristaGeoJson(EdgeId edge_id) const;
 
     // Compatibilidad directa para la fachada EnrutadorUrbano (sin coordenadas)
     void calcularDijkstraLegacy(std::int32_t inicio_ext,

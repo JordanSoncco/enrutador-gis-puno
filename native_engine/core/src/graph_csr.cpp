@@ -506,6 +506,27 @@ std::size_t GrafoVialCSR::bloquearJiron(NameId nombre, bool estado) {
     return c;
 }
 
+std::vector<EdgeId> GrafoVialCSR::aristasDeJiron(NameId nombre) const {
+    std::vector<EdgeId> out;
+    if (nombre == INVALID_NAME) return out;
+    if (nombre + 1 < jiron_head_.size()) {
+        const std::uint32_t b = jiron_head_[nombre];
+        const std::uint32_t e = jiron_head_[nombre + 1];
+        out.reserve(e - b);
+        for (std::uint32_t i = b; i < e; ++i) {
+            const EdgeId eid = jiron_edges_[i];
+            if (edgeUsable(eid)) out.push_back(eid);
+        }
+    }
+    auto it = delta_jiron_.find(nombre);
+    if (it != delta_jiron_.end()) {
+        for (EdgeId eid : it->second) {
+            if (edgeUsable(eid)) out.push_back(eid);
+        }
+    }
+    return out;
+}
+
 EdgeInfo GrafoVialCSR::edgeInfo(EdgeId e) const {
     EdgeInfo i;
     if (e < base_edges_) {

@@ -213,6 +213,7 @@ class MapStyleBuilder {
     LatLng? ubicacionGps,
     double? rumboGpsGrados,
     LatLng? anclaNuevaCalle,
+    LatLng? puntoResaltado,
   }) {
     final features = <Map<String, Object?>>[];
 
@@ -284,6 +285,16 @@ class MapStyleBuilder {
         label: '+',
         color: const Color(0xFF9333EA),
         radius: 9.0,
+      );
+    }
+
+    if (puntoResaltado != null) {
+      addPoint(
+        pt: puntoResaltado,
+        kind: 'search_pin',
+        label: '',
+        color: const Color(0xFFF59E0B),
+        radius: 9.5,
       );
     }
 

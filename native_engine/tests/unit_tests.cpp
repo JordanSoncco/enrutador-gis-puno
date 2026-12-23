@@ -502,6 +502,49 @@ int main() {
               "Fase H: Clustering espacial separa mismo jiron en multiples ciudades y centra en el cluster mas cercano");
     }
 
+    // 10. Exportacion GeoJSON de jiron (multi-ciudad, avenida larga >4km) y arista individual (C++ y C ABI)
+    {
+        EnrutadorUrbano m_hl;
+        auto& g = m_hl.core().grafo();
+        const auto az1 = g.agregarNodo(10, true, -14.9090, -70.1955, 3860, "", 0);
+        const auto az2 = g.agregarNodo(11, true, -14.9100, -70.1955, 3860, "", 0);
+        const auto az3 = g.agregarNodo(12, true, -14.9110, -70.1955, 3860, "", 0);
+        const auto ju1 = g.agregarNodo(20, true, -15.4930, -70.1355, 3824, "", 0);
+        const auto ju2 = g.agregarNodo(21, true, -15.4940, -70.1355, 3824, "", 0);
+        const auto nid_vilc = g.pool().intern("Jirón Vilcapaza");
+        const auto eid_az1 = g.agregarArista(az1, az2, 110.0f, 10.0f, nid_vilc, 0, 0, 0);
+        g.agregarArista(az2, az3, 115.0f, 10.0f, nid_vilc, 0, 0, 0);
+        g.agregarArista(ju1, ju2, 120.0f, 11.0f, nid_vilc, 0, 0, 0);
+
+        const auto aristas_vilc = g.aristasDeJiron(nid_vilc);
+        const std::string gj_az = m_hl.core().exportarJironGeoJson("Jiron Vilcapaza", true, -14.9095, -70.1955);
+        const std::string gj_ju = m_hl.core().exportarJironGeoJson("Jiron Vilcapaza", true, -15.4932, -70.1355);
+        const std::string gj_edge = m_hl.core().exportarAristaGeoJson(eid_az1);
+        CHECK(aristas_vilc.size() == 3 &&
+                  gj_az.find("\"segments\":2") != std::string::npos &&
+                  gj_az.find("\"bbox\":[") != std::string::npos &&
+                  gj_az.find("-14.9") != std::string::npos &&
+                  gj_az.find("-15.4") == std::string::npos &&
+                  gj_ju.find("\"segments\":1") != std::string::npos &&
+                  gj_ju.find("-15.4") != std::string::npos &&
+                  gj_ju.find("-14.9") == std::string::npos &&
+                  gj_edge.find("\"segments\":1") != std::string::npos &&
+                  gj_edge.find("\"LineString\"") != std::string::npos,
+              "Resaltado: exportarJironGeoJson separa Azangaro vs Juliaca y exportarAristaGeoJson emite LineString");
+
+        // Avenida larga > 4 km (6 cuadras consecutivas de ~800 m): single-linkage la mantiene completa
+        const auto nid_av = g.pool().intern("Av. Costanera Larga");
+        routing_core::NodeId prev = g.agregarNodo(100, true, -15.8000, -70.0100, 3820, "", 0);
+        for (int k = 1; k <= 6; ++k) {
+            const auto nxt = g.agregarNodo(100 + k, true, -15.8000 - (k * 0.0072), -70.0100, 3820, "", 0);
+            g.agregarArista(prev, nxt, 800.0f, 60.0f, nid_av, 0, 0, 0);
+            prev = nxt;
+        }
+        const std::string gj_av = m_hl.core().exportarJironGeoJson("Av. Costanera Larga", true, -15.8020, -70.0100);
+        CHECK(gj_av.find("\"segments\":6") != std::string::npos,
+              "Resaltado: single-linkage mantiene completa avenida larga >4km (6 cuadras)");
+    }
+
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";
     return fallos == 0 ? 0 : 1;
 }

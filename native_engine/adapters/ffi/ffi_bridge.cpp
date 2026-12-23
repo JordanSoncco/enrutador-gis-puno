@@ -592,6 +592,44 @@ int32_t motor_exportar_geojson_capa(void* ptr, int32_t tipo_capa,
     }
 }
 
+int32_t motor_exportar_jiron_geojson(void* ptr, const char* nombre_jiron,
+                                     bool has_ref, double ref_lat, double ref_lon,
+                                     char* out_json, int32_t cap_json) {
+    if (!ptr || !nombre_jiron) return 0;
+    try {
+        const auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        const std::string json = core.exportarJironGeoJson(
+            std::string(nombre_jiron), has_ref, ref_lat, ref_lon);
+        const int32_t len = static_cast<int32_t>(json.size());
+        if (out_json && cap_json > 0) {
+            const int32_t copy_n = std::min(len, cap_json - 1);
+            if (copy_n > 0) std::memcpy(out_json, json.data(), static_cast<std::size_t>(copy_n));
+            out_json[copy_n] = '\0';
+        }
+        return len;
+    } catch (...) {
+        return 0;
+    }
+}
+
+int32_t motor_exportar_arista_geojson(void* ptr, uint32_t edge_id,
+                                      char* out_json, int32_t cap_json) {
+    if (!ptr) return 0;
+    try {
+        const auto& core = static_cast<EnrutadorUrbano*>(ptr)->core();
+        const std::string json = core.exportarAristaGeoJson(edge_id);
+        const int32_t len = static_cast<int32_t>(json.size());
+        if (out_json && cap_json > 0) {
+            const int32_t copy_n = std::min(len, cap_json - 1);
+            if (copy_n > 0) std::memcpy(out_json, json.data(), static_cast<std::size_t>(copy_n));
+            out_json[copy_n] = '\0';
+        }
+        return len;
+    } catch (...) {
+        return 0;
+    }
+}
+
 void motor_fijar_algoritmo_ruteo(void* ptr, int32_t mode) {
     if (!ptr) return;
     try {

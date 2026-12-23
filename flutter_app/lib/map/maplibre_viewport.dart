@@ -59,6 +59,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _srcAltRoute = 'puno_alt_route_src';
   static const String _srcRoute = 'puno_route_src';
   static const String _srcPreview = 'puno_preview_src';
+  static const String _srcSearchHighlight = 'puno_search_highlight_src';
   static const String _srcStops = 'puno_stops_src';
   static const String _srcPois = 'puno_pois_src';
   static const String _srcOneway = 'puno_oneway_src';
@@ -75,7 +76,12 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrRouteCasing = 'route_casing_layer';
   static const String _lyrRoute = 'route_line_layer';
   static const String _lyrPreview = 'preview_draw_layer';
+  static const String _lyrSearchHighlightGlow = 'search_highlight_glow_layer';
+  static const String _lyrSearchHighlightCasing = 'search_highlight_casing_layer';
+  static const String _lyrSearchHighlightLine = 'search_highlight_line_layer';
+  static const String _lyrSearchHighlightLabel = 'search_highlight_label_layer';
   static const String _lyrStopsHalo = 'stops_halo_layer';
+  static const String _lyrSearchPinHalo = 'search_pin_halo_layer';
   static const String _lyrStopsCircle = 'stops_circle_layer';
   static const String _lyrStopsLabel = 'stops_label_layer';
   static const String _lyrGpsHeading = 'gps_heading_layer';
@@ -166,6 +172,10 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
     await style.sources.add(GeoJsonSource.data(
       id: _srcPreview,
       data: GeoJsonData.json(c.previewGeoJson),
+    ));
+    await style.sources.add(GeoJsonSource.data(
+      id: _srcSearchHighlight,
+      data: GeoJsonData.text(c.resaltadoBusquedaGeoJson),
     ));
     await style.sources.add(GeoJsonSource.data(
       id: _srcStops,
@@ -327,6 +337,56 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       belowLayerId: belowLabels,
     );
 
+    final modoClaroOverlay = _estiloEfectivo == EstiloMapa.claro;
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrSearchHighlightGlow,
+        sourceId: _srcSearchHighlight,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: const Literal(Color(0xFFF59E0B)),
+        opacity: const Literal(0.30),
+        width: const Literal(17.5),
+      ),
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrSearchHighlightCasing,
+        sourceId: _srcSearchHighlight,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF181A1F)),
+        opacity: const Literal(0.94),
+        width: const Literal(10.5),
+      ),
+    );
+    await style.layers.add(
+      LineStyleLayer(
+        id: _lyrSearchHighlightLine,
+        sourceId: _srcSearchHighlight,
+        cap: const Literal(LineCap.round),
+        join: const Literal(LineJoin.round),
+        color: Literal(modoClaroOverlay ? const Color(0xFFD97706) : const Color(0xFFFBBF24)),
+        width: const Literal(6.2),
+      ),
+    );
+    await style.layers.add(
+      SymbolStyleLayer(
+        id: _lyrSearchHighlightLabel,
+        sourceId: _srcSearchHighlight,
+        placement: const Literal(SymbolPlacement.line),
+        spacing: const Literal(165.0),
+        textField: Expression.get('jiron').asString([const Literal('')]),
+        textFont: const Literal(<String>['Noto Sans Regular']),
+        textSize: const Literal(12.5),
+        textRotationAlignment: const Literal(TextRotationAlignment.map),
+        textMaxAngle: const Literal(30.0),
+        textColor: Literal(modoClaroOverlay ? const Color(0xFF78350F) : const Color(0xFFFEF3C7)),
+        textHaloColor: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF451A03)),
+        textHaloWidth: const Literal(2.2),
+      ),
+    );
+
     await style.layers.add(CircleStyleLayer(
       id: _lyrStopsHalo,
       sourceId: _srcStops,
@@ -336,6 +396,16 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       opacity: const Literal(0.22),
       strokeColor: const Literal(Color(0x7A2E7DF6)),
       strokeWidth: const Literal(1.2),
+    ));
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrSearchPinHalo,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('search_pin')),
+      radius: const Literal(22.0),
+      color: const Literal(Color(0xFFF59E0B)),
+      opacity: const Literal(0.26),
+      strokeColor: const Literal(Color(0xCCF59E0B)),
+      strokeWidth: const Literal(2.0),
     ));
     await style.layers.add(CircleStyleLayer(
       id: _lyrStopsCircle,
@@ -374,7 +444,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       textIgnorePlacement: const Literal(true),
     ));
 
-    final modoClaroOverlay = _estiloEfectivo == EstiloMapa.claro;
     await style.layers.add(
       SymbolStyleLayer(
         id: _lyrOnewayArrows,
@@ -421,6 +490,10 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       await style.sources.updateGeoJsonData(_srcPois, GeoJsonData.json(c.poisGeoJson));
       await style.sources.updateGeoJsonData(_srcOneway, GeoJsonData.text(c.onewayGeoJson));
       await style.sources.updateGeoJsonData(_srcPreview, GeoJsonData.json(c.previewGeoJson));
+      await style.sources.updateGeoJsonData(
+        _srcSearchHighlight,
+        GeoJsonData.text(c.resaltadoBusquedaGeoJson),
+      );
       await style.sources.updateGeoJsonData(_srcBlocked, GeoJsonData.text(c.bloqueosGeoJson));
       await style.sources.updateGeoJsonData(_srcCadastre, GeoJsonData.text(c.catastroGeoJson));
       await style.sources.updateGeoJsonData(
@@ -659,6 +732,7 @@ class _MapLibreControllerAdapter implements MapaViewportController {
   Future<void> fitBounds(
     GeoBounds bounds, {
     EdgeInsets padding = const EdgeInsets.all(48),
+    double maxZoom = 16.5,
   }) {
     return controller.animateCamera(
       CameraUpdate.bounds(
@@ -669,7 +743,7 @@ class _MapLibreControllerAdapter implements MapaViewportController {
           north: bounds.north,
         ),
         padding: padding,
-        maxZoom: 16.5,
+        maxZoom: maxZoom,
       ),
     );
   }

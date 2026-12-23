@@ -191,6 +191,61 @@ class PoiPlace {
     );
   }
 
+  factory PoiPlace.jironResaltado({
+    required LatLng punto,
+    required String nombre,
+    required String descripcion,
+    bool bloqueado = false,
+  }) {
+    return PoiPlace(
+      id: -2,
+      osmId: 'jiron/${punto.latitude.toStringAsFixed(5)},${punto.longitude.toStringAsFixed(5)}',
+      name: nombre,
+      category: PoiCategoria.servicio,
+      subcategory: bloqueado ? 'jiron_bloqueado' : 'jiron_resaltado',
+      lat: punto.latitude,
+      lon: punto.longitude,
+      address: descripcion,
+      importance: 1,
+    );
+  }
+
+  factory PoiPlace.catastroResaltado({
+    required LatLng punto,
+    required String codigo,
+    required String descripcion,
+  }) {
+    return PoiPlace(
+      id: -3,
+      osmId: 'catastro/$codigo',
+      name: codigo,
+      category: PoiCategoria.servicio,
+      subcategory: 'cadastre_resaltado',
+      lat: punto.latitude,
+      lon: punto.longitude,
+      address: descripcion,
+      importance: 1,
+    );
+  }
+
+  factory PoiPlace.ciudadResaltada({
+    required LatLng punto,
+    required String nombre,
+    required String descripcion,
+  }) {
+    return PoiPlace(
+      id: -4,
+      osmId: 'ciudad/${punto.latitude.toStringAsFixed(5)},${punto.longitude.toStringAsFixed(5)}',
+      name: nombre,
+      category: PoiCategoria.servicio,
+      subcategory: 'ciudad_resaltada',
+      lat: punto.latitude,
+      lon: punto.longitude,
+      address: descripcion,
+      importance: 1,
+    );
+  }
+
   bool get tieneReferenciaFoto =>
       wikimediaCommons.isNotEmpty ||
       wikipedia.isNotEmpty ||

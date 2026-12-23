@@ -572,6 +572,7 @@ class _BuscadorPunoScreenState extends State<BuscadorPunoScreen> {
                 ? AccionBusqueda.agregarParada
                 : AccionBusqueda.centrarEsquina,
             esquina: esq,
+            hit: hit,
           ),
         );
       },

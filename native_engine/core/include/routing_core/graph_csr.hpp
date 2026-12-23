@@ -110,6 +110,7 @@ public:
     void eliminarAristasEntre(NodeId a, NodeId b);
     std::size_t bloquearAristasEntre(NodeId a, NodeId b, bool estado);
     std::size_t bloquearJiron(NameId nombre, bool estado);
+    std::vector<EdgeId> aristasDeJiron(NameId nombre) const;
     void bloquearNodo(NodeId n, bool estado);
     bool isNodeBlocked(NodeId n) const { return (node_blocked_bits_[n >> 6] >> (n & 63)) & 1ull; }
     bool isEdgeBlocked(EdgeId e) const { return (edge_blocked_bits_[e >> 6] >> (e & 63)) & 1ull; }

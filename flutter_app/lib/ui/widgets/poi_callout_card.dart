@@ -277,31 +277,64 @@ class _PoiCalloutCardState extends State<PoiCalloutCard> {
   }
 
   Widget _buildCabeceraCompacta(Color catColor, PaletaOrganic p) {
+    Color acento = catColor;
+    IconData icono = widget.poi.iconoVisible;
+    String etiqueta = widget.poi.etiquetaVisible;
+
+    if (widget.poi.esInspeccionLibre) {
+      switch (widget.poi.subcategory) {
+        case 'jiron_resaltado':
+          acento = const Color(0xFFF59E0B);
+          icono = Icons.add_road_rounded;
+          etiqueta = 'Jirón / Avenida';
+          break;
+        case 'jiron_bloqueado':
+          acento = const Color(0xFFEF4444);
+          icono = Icons.remove_road_rounded;
+          etiqueta = 'Vía cerrada';
+          break;
+        case 'cadastre_resaltado':
+          acento = p.violetaCatastro;
+          icono = Icons.qr_code_2_rounded;
+          etiqueta = 'Código Catastral';
+          break;
+        case 'ciudad_resaltada':
+          acento = p.acentoPrimario;
+          icono = Icons.location_city_rounded;
+          etiqueta = 'Ciudad / Lugar';
+          break;
+        default:
+          icono = Icons.alt_route_rounded;
+          etiqueta = 'Vía / Punto';
+          break;
+      }
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(height: 5, color: catColor),
+        Container(height: 5, color: acento),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
           child: Row(
             children: [
               CircleAvatar(
                 radius: 13,
-                backgroundColor: catColor.withValues(alpha: 0.16),
+                backgroundColor: acento.withValues(alpha: 0.16),
                 child: Icon(
-                  widget.poi.esInspeccionLibre ? Icons.alt_route_rounded : widget.poi.iconoVisible,
+                  icono,
                   size: 15,
-                  color: catColor,
+                  color: acento,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  widget.poi.esInspeccionLibre ? 'Vía / Punto' : widget.poi.etiquetaVisible,
+                  etiqueta,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: catColor,
+                    color: acento,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
