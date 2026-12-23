@@ -559,6 +559,9 @@ typedef MotorCalcularEtasModosDart = int Function(
   ffi.Pointer<ffi.Double>,
 );
 
+typedef _MotorFijarTransporteC = ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Int32);
+typedef MotorFijarTransporteDart = void Function(ffi.Pointer<ffi.Void>, int);
+
 /// Bindings puros C ABI v1+v2 sin estado Mock silencioso.
 class RoutingFfiRaw {
   final ffi.DynamicLibrary dylib;
@@ -604,6 +607,7 @@ class RoutingFfiRaw {
   late final MotorCalcularRutaAlternativaDart motorCalcularRutaAlternativa;
   late final MotorExtraerManiobrasDart motorExtraerManiobrasUltimaRuta;
   late final MotorCalcularEtasModosDart motorCalcularEtasModos;
+  late final MotorFijarTransporteDart motorFijarTransporte;
 
   RoutingFfiRaw._(this.dylib) {
     motorCrear = dylib.lookupFunction<_MotorCrearC, MotorCrearDart>('motor_crear');
@@ -690,6 +694,9 @@ class RoutingFfiRaw {
     motorCalcularEtasModos = dylib
         .lookupFunction<_MotorCalcularEtasModosC, MotorCalcularEtasModosDart>(
             'motor_calcular_etas_modos');
+    motorFijarTransporte = dylib
+        .lookupFunction<_MotorFijarTransporteC, MotorFijarTransporteDart>(
+            'motor_fijar_transporte');
   }
 
   static String? resolverRutaArchivo(String rutaRelativa) {

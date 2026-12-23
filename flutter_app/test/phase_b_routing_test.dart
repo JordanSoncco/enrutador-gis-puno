@@ -56,6 +56,34 @@ void main() {
       expect(etas.motoS, greaterThan(0.0));
       expect(etas.biciS, greaterThan(etas.autoS));
       expect(etas.caminandoS, greaterThan(etas.biciS));
+
+      if (alt.found) {
+        expect(alt.tiempoTotalS, greaterThanOrEqualTo(etas.autoS - 0.5));
+      }
+
+      final altBici = await client.calcularRutaAlternativa(
+        origin: origin,
+        target: target,
+        modeMask: 2,
+        optimizeTime: true,
+        transportMode: 2,
+      );
+      if (altBici.found) {
+        expect(altBici.tiempoTotalS, greaterThanOrEqualTo(etas.biciS - 0.5));
+        expect(altBici.tiempoTotalS, greaterThan(etas.autoS));
+      }
+
+      final altPie = await client.calcularRutaAlternativa(
+        origin: origin,
+        target: target,
+        modeMask: 0,
+        optimizeTime: true,
+        transportMode: 3,
+      );
+      if (altPie.found) {
+        expect(altPie.tiempoTotalS, greaterThanOrEqualTo(etas.caminandoS - 0.5));
+        expect(altPie.tiempoTotalS, greaterThan(etas.biciS));
+      }
     } finally {
       await client.dispose();
     }

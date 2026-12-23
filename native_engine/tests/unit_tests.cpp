@@ -545,6 +545,114 @@ int main() {
               "Resaltado: single-linkage mantiene completa avenida larga >4km (6 cuadras)");
     }
 
+    // 11. Unificacion de ETA por modo con pendiente SRTM + invariante ETA(alternativa) >= ETA(principal)
+    {
+        // 11A. Formula tiempo_arista_modo_s: orden entre modos y asimetria subida/bajada
+        const double t_auto = routing_core::tiempo_arista_modo_s(1000.0f, 112.5f, 5u, 0, routing_core::TransportMode::AUTO);
+        const double t_moto = routing_core::tiempo_arista_modo_s(1000.0f, 112.5f, 5u, 0, routing_core::TransportMode::MOTO);
+        const double t_bici = routing_core::tiempo_arista_modo_s(1000.0f, 112.5f, 5u, 0, routing_core::TransportMode::BICICLETA);
+        const double t_pie  = routing_core::tiempo_arista_modo_s(1000.0f, 112.5f, 5u, 0, routing_core::TransportMode::CAMINANDO);
+        CHECK(t_pie > t_bici && t_bici > t_moto && t_moto >= t_auto && t_auto > 0.0,
+              "ETA unificado: en plano CAMINANDO > BICICLETA > MOTO >= AUTO");
+
+        bool slope_ok = true;
+        double ratio_up[4] = {};
+        constexpr routing_core::TransportMode all_m[4] = {
+            routing_core::TransportMode::AUTO,
+            routing_core::TransportMode::MOTO,
+            routing_core::TransportMode::BICICLETA,
+            routing_core::TransportMode::CAMINANDO,
+        };
+        for (int i = 0; i < 4; ++i) {
+            const double tf = routing_core::tiempo_arista_modo_s(100.0f, 11.25f, 5u, 0, all_m[i]);
+            const double tu = routing_core::tiempo_arista_modo_s(100.0f, 11.25f, 5u, 100, all_m[i]);   // +10%
+            const double td = routing_core::tiempo_arista_modo_s(100.0f, 11.25f, 5u, -100, all_m[i]);  // -10%
+            if (!(tu > tf && tf > td && td > 0.0)) slope_ok = false;
+            ratio_up[i] = tu / tf;
+        }
+        CHECK(slope_ok && ratio_up[2] > ratio_up[0] && ratio_up[3] > ratio_up[0],
+              "ETA unificado: subidas penalizan y bajadas conservan peso >0 (mayor sensibilidad en Bici/Pie)");
+
+        // 11B. Grafo sintetico plano (450m) vs cerro empinado (400m con +60m subida)
+        EnrutadorUrbano m_hill;
+        auto& g = m_hill.core().grafo();
+        const auto nA = g.agregarNodo(1, true, -15.8400, -70.0250, 3827, "A", 0);
+        const auto nB = g.agregarNodo(2, true, -15.8400, -70.0210, 3827, "B", 0);
+        const auto nHill = g.agregarNodo(3, true, -15.8390, -70.0230, 3887, "Cerro", 0);
+        const auto nFlat = g.agregarNodo(4, true, -15.8410, -70.0230, 3827, "Plano", 0);
+        const auto id_hill = g.pool().intern("Jr. Subida Cerro");
+        const auto id_flat = g.pool().intern("Av. Plana");
+        const std::uint16_t f5 = static_cast<std::uint16_t>(5u << routing_core::EDGE_CLASE_SHIFT);
+        g.agregarArista(nA, nHill, 200.0f, 22.5f, id_hill, f5, f5, 0);
+        g.agregarArista(nHill, nB, 200.0f, 22.5f, id_hill, f5, f5, 0);
+        g.agregarArista(nA, nFlat, 225.0f, 25.3f, id_flat, f5, f5, 0);
+        g.agregarArista(nFlat, nB, 225.0f, 25.3f, id_flat, f5, f5, 0);
+
+        const routing_core::ProjectedStop pA{1, 1}, pB{2, 2};
+        const auto alt_bici = m_hill.core().calcularRutasConAlternativa(
+            pA, pB, 2, true, routing_core::TransportMode::BICICLETA);
+        const auto alt_pie = m_hill.core().calcularRutasConAlternativa(
+            pA, pB, 0, true, routing_core::TransportMode::CAMINANDO);
+        CHECK(alt_bici.has_alternative && alt_pie.has_alternative &&
+                  alt_bici.primary.stats.total_distance_m > 440.0 &&
+                  alt_bici.alternative.stats.total_time_s > alt_bici.primary.stats.total_time_s &&
+                  alt_pie.primary.stats.total_distance_m > 440.0 &&
+                  alt_pie.alternative.stats.total_time_s > alt_pie.primary.stats.total_time_s &&
+                  alt_pie.alternative.stats.total_time_s > alt_bici.alternative.stats.total_time_s,
+              "ETA unificado: Bici y Pie prefieren ruta plana sobre cerro y garantizan ETA(alt) > ETA(pri)");
+
+        // 11C. Prueba real en puno_region_v2.prv2 (Bellavista/Av. Floral -> Arco Deustua y Parque Pino -> Costanera)
+        const std::string f_reg3 = localizar("flutter_app/assets/data/puno_region_v2.prv2");
+        EnrutadorUrbano m_puno;
+        if (m_puno.cargarDesdeBinario(f_reg3)) {
+            const std::vector<std::pair<std::pair<double, double>, std::pair<double, double>>> pares = {
+                {{-15.8330, -70.0215}, {-15.8365, -70.0315}},  // Bellavista / Av. Floral -> Arco Deustua
+                {{-15.8402, -70.0219}, {-15.8475, -70.0125}},  // Parque Pino -> Av. Costanera
+            };
+            bool all_modes_consistent = true;
+            bool saw_alt_ordering = false;
+            for (const auto& par : pares) {
+                const auto sO = m_puno.core().mapMatch(par.first.first, par.first.second, -1.0, 250.0, 3);
+                const auto sD = m_puno.core().mapMatch(par.second.first, par.second.second, -1.0, 250.0, 3);
+                if (!sO.found || !sD.found) continue;
+                routing_core::ProjectedStop o{1, 0, sO.edge_id, sO.fraction_t, sO.proj_lat, sO.proj_lon};
+                routing_core::ProjectedStop d{2, 0, sD.edge_id, sD.fraction_t, sD.proj_lat, sD.proj_lon};
+
+                double etas[4] = {}, dists[4] = {};
+                m_puno.core().calcularEtasModos(o, {d}, etas, dists);
+                double alt_times[4] = {0, 0, 0, 0};
+
+                for (int mi = 0; mi < 4; ++mi) {
+                    const auto m = all_m[mi];
+                    const std::uint8_t mask = routing_core::mode_mask_for_transport(m);
+                    const auto ar = m_puno.core().calcularRutasConAlternativa(o, d, mask, true, m);
+                    if (ar.primary.unreachable.empty() && ar.primary.stats.total_distance_m > 0.0) {
+                        if (std::abs(ar.primary.stats.total_time_s - etas[mi]) > 1e-2) {
+                            all_modes_consistent = false;
+                        }
+                        if (ar.has_alternative) {
+                            alt_times[mi] = ar.alternative.stats.total_time_s;
+                            if (ar.alternative.stats.total_time_s + 1e-6 < ar.primary.stats.total_time_s) {
+                                all_modes_consistent = false;
+                            }
+                            double sum_man = 0.0;
+                            for (const auto& mv : m_puno.core().ultimasManiobras(1)) sum_man += mv.duration_s;
+                            if (std::abs(sum_man - ar.alternative.stats.total_time_s) > 1.0) {
+                                all_modes_consistent = false;
+                            }
+                        }
+                    }
+                }
+                if (alt_times[0] > 0.0 && alt_times[2] > 0.0 && alt_times[3] > 0.0 &&
+                    alt_times[3] > alt_times[2] && alt_times[2] > alt_times[0]) {
+                    saw_alt_ordering = true;
+                }
+            }
+            CHECK(all_modes_consistent && saw_alt_ordering,
+                  "ETA unificado en Puno real: primary==etas[modo], alt>=primary, maniobras==alt y alt_pie > alt_bici > alt_auto");
+        }
+    }
+
     std::cout << "Resumen unit_tests: " << (fallos == 0 ? "ALL PASS" : "FAILURES") << " (fallos=" << fallos << ")\n";
     return fallos == 0 ? 0 : 1;
 }

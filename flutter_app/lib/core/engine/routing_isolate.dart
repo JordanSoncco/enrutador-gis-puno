@@ -663,6 +663,7 @@ class DirectNativeEngine {
     required List<StopProjectionInput> deliveries,
     int modeMask = 0,
     bool optimizeTime = false,
+    int? transportMode,
   }) {
     if (deliveries.isEmpty) {
       return const ProjectedRouteOutput(
@@ -675,6 +676,10 @@ class DirectNativeEngine {
         tiempoCalculoUs: 0.0,
         nodosExpandidos: 0,
       );
+    }
+
+    if (transportMode != null) {
+      raw.motorFijarTransporte(_ptr, transportMode);
     }
 
     const int capCamino = 65536;
@@ -823,12 +828,18 @@ class DirectNativeEngine {
 
   void fijarAlgoritmoRuteo(int mode) => raw.motorFijarAlgoritmoRuteo(_ptr, mode);
 
+  void fijarTransporte(int transportMode) => raw.motorFijarTransporte(_ptr, transportMode);
+
   AlternativeRouteOutput calcularRutaAlternativa({
     required StopProjectionInput origin,
     required StopProjectionInput target,
     int modeMask = 3,
     bool optimizeTime = true,
+    int? transportMode,
   }) {
+    if (transportMode != null) {
+      raw.motorFijarTransporte(_ptr, transportMode);
+    }
     const int capPoly = 131072;
     final pOrig = calloc<MotorStopPoint>(1);
     final pTgt = calloc<MotorStopPoint>(1);
@@ -1184,6 +1195,7 @@ class RoutingEngineIsolate {
               deliveries: dels,
               modeMask: args['mask'] as int,
               optimizeTime: args['optimizeTime'] as bool,
+              transportMode: args['transportMode'] as int?,
             );
             final flatPoly = <double>[];
             for (final p in rr.polilinea) {
@@ -1208,6 +1220,10 @@ class RoutingEngineIsolate {
             break;
           case 'fijarAlgoritmo':
             engine.fijarAlgoritmoRuteo(args['mode'] as int);
+            hostPort.send(<Object?>[id, true, true]);
+            break;
+          case 'fijarTransporte':
+            engine.fijarTransporte((args['transportMode'] as int?) ?? 0);
             hostPort.send(<Object?>[id, true, true]);
             break;
           case 'analizarGeoJson':
@@ -1365,6 +1381,7 @@ class RoutingEngineIsolate {
               ),
               modeMask: args['mask'] as int,
               optimizeTime: args['optimizeTime'] as bool,
+              transportMode: args['transportMode'] as int?,
             );
             final flatA = <double>[];
             for (final p in alt.polilinea) {

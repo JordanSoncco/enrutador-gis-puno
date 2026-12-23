@@ -737,4 +737,12 @@ int32_t motor_calcular_etas_modos(
     }
 }
 
+void motor_fijar_transporte(void* ptr, int32_t transport_mode) {
+    if (!ptr) return;
+    try {
+        auto* motor = static_cast<EnrutadorUrbano*>(ptr);
+        motor->core().fijarModoTransporte(routing_core::transport_mode_from_int(transport_mode));
+    } catch (...) {}
+}
+
 }  // extern "C"

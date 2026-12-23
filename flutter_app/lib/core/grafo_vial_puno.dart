@@ -152,6 +152,7 @@ class GrafoVialPuno extends ChangeNotifier {
   final List<int> _entregasSeleccionadas = [];
   final List<int> _entregasCompletadas = [];
   bool _usarRutaAlternativa = false;
+  int _rutaCalcSeq = 0;
   RutaResultado _rutaResultado = RutaResultado.vacio();
 
   final List<String> _capasCatastroCargadas = [];
@@ -220,10 +221,21 @@ class GrafoVialPuno extends ChangeNotifier {
       (_usarRutaAlternativa && _rutaResultado.alternativa != null)
           ? _rutaResultado.alternativa!.distanciaTotal
           : _rutaResultado.distanciaTotal;
-  double get duracionActivaSegundos =>
-      (_usarRutaAlternativa && _rutaResultado.alternativa != null)
-          ? _rutaResultado.alternativa!.duracionSegundos
-          : _rutaResultado.duracionSegundos;
+  double get duracionActivaSegundos {
+    if (_usarRutaAlternativa && _rutaResultado.alternativa != null) {
+      final alt = _rutaResultado.alternativa!;
+      if (alt.duracionSegundos > 0) return alt.duracionSegundos;
+      return _modoTransporte.calcularDuracion(alt.distanciaTotal).inSeconds.toDouble();
+    }
+    final priS = _rutaResultado.duracionSegundos > 0
+        ? _rutaResultado.duracionSegundos
+        : (_rutaResultado.etasPorModoSegundos[_modoTransporte.index] ?? 0.0);
+    if (priS > 0) return priS;
+    return _modoTransporte
+        .calcularDuracion(_rutaResultado.distanciaTotal, ruta: _rutaResultado)
+        .inSeconds
+        .toDouble();
+  }
   List<InstruccionVial> get instruccionesActivas =>
       (_usarRutaAlternativa &&
               _rutaResultado.alternativa != null &&
@@ -267,6 +279,7 @@ class GrafoVialPuno extends ChangeNotifier {
     _modoTransporte = nuevoModo;
     if (_usarIsolate && _isolateClient.estaIniciado) {
       unawaited(_isolateClient.fijarModo(nuevoModo.mascaraMotor));
+      unawaited(_isolateClient.fijarTransporte(nuevoModo.index));
     } else {
       _bindings.fijarMascaraModo(nuevoModo.mascaraMotor);
     }
@@ -354,6 +367,7 @@ class GrafoVialPuno extends ChangeNotifier {
       _usarIsolate = true;
       await _isolateClient.reiniciar();
       await _isolateClient.fijarModo(_modoTransporte.mascaraMotor);
+      await _isolateClient.fijarTransporte(_modoTransporte.index);
       if (_algoritmoRuteo != 0) {
         await _isolateClient.fijarAlgoritmoRuteo(_algoritmoRuteo);
       }
@@ -904,17 +918,21 @@ class GrafoVialPuno extends ChangeNotifier {
     final entregasSnap = List<int>.from(_entregasSeleccionadas);
     if (origId == null || entregasSnap.isEmpty) return;
 
+    final int seq = ++_rutaCalcSeq;
+    final modoSnap = _modoTransporte;
     final origStop = _aStopInput(origId);
     final delStops = entregasSnap.map(_aStopInput).toList();
     final out = await _isolateClient.calcularRutaProyectada(
       origin: origStop,
       deliveries: delStops,
-      modeMask: _modoTransporte.mascaraMotor,
-      optimizeTime: _modoTransporte == ModoTransporte.auto || _modoTransporte == ModoTransporte.moto,
+      modeMask: modoSnap.mascaraMotor,
+      optimizeTime: true,
+      transportMode: modoSnap.index,
     );
-    if (out == null) return; // Respuesta obsoleta descartada por request_id
+    if (out == null || _disposed || seq != _rutaCalcSeq) return; // Respuesta obsoleta descartada
 
     final rawMan = await _isolateClient.extraerManiobrasUltimaRuta(routeIndex: 0);
+    if (_disposed || seq != _rutaCalcSeq) return;
     final List<InstruccionVial> instrucciones;
     if (rawMan.isNotEmpty) {
       instrucciones = rawMan
@@ -938,11 +956,14 @@ class GrafoVialPuno extends ChangeNotifier {
       final altOut = await _isolateClient.calcularRutaAlternativa(
         origin: origStop,
         target: delStops.first,
-        modeMask: _modoTransporte.mascaraMotor,
-        optimizeTime: _modoTransporte == ModoTransporte.auto || _modoTransporte == ModoTransporte.moto,
+        modeMask: modoSnap.mascaraMotor,
+        optimizeTime: true,
+        transportMode: modoSnap.index,
       );
+      if (_disposed || seq != _rutaCalcSeq) return;
       if (altOut.found && altOut.polilinea.length >= 2) {
         final rawAltMan = await _isolateClient.extraerManiobrasUltimaRuta(routeIndex: 1);
+        if (_disposed || seq != _rutaCalcSeq) return;
         final altMan = rawAltMan
             .map((m) => InstruccionVial(
                   nombreJiron: sanitizarNombreVia(m.streetName),
@@ -967,6 +988,7 @@ class GrafoVialPuno extends ChangeNotifier {
     Map<int, double> etasMap = const {};
     if (out.polilinea.length >= 2) {
       final et = await _isolateClient.calcularEtasModos(origin: origStop, deliveries: delStops);
+      if (_disposed || seq != _rutaCalcSeq) return;
       etasMap = <int, double>{
         ModoTransporte.auto.index: et.autoS,
         ModoTransporte.moto.index: et.motoS,
@@ -975,7 +997,7 @@ class GrafoVialPuno extends ChangeNotifier {
       };
     }
 
-    if (_disposed) return;
+    if (_disposed || seq != _rutaCalcSeq) return;
     if (altModel == null) _usarRutaAlternativa = false;
     _rutaResultado = RutaResultado(
       camino: out.camino,

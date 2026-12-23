@@ -123,7 +123,7 @@ class _PanelConductorState extends State<PanelConductor> {
 
   String _formatearEtaSegs(double segs, double metrosFallback, ModoTransporte modo) {
     if (segs > 0) {
-      final totalMin = (segs / 60.0).ceil().clamp(1, 999);
+      final totalMin = (segs / 60.0).ceil().clamp(1, 99999);
       if (totalMin < 60) return '$totalMin min';
       final h = totalMin ~/ 60;
       final m = totalMin % 60;
@@ -137,9 +137,11 @@ class _PanelConductorState extends State<PanelConductor> {
     final p = PaletaOrganic.of(context);
     final alt = widget.usarRutaAlternativa ? widget.rutaResultado.alternativa : null;
     final metros = alt?.distanciaTotal ?? widget.rutaResultado.distanciaTotal;
-    final durSegs = alt?.duracionSegundos ??
-        (widget.rutaResultado.etasPorModoSegundos[widget.modoTransporte.index] ??
-            widget.rutaResultado.duracionSegundos);
+    final durSegs = alt != null
+        ? alt.duracionSegundos
+        : (widget.rutaResultado.duracionSegundos > 0
+            ? widget.rutaResultado.duracionSegundos
+            : (widget.rutaResultado.etasPorModoSegundos[widget.modoTransporte.index] ?? 0.0));
     final tieneParadas = widget.entregasSeleccionadas.isNotEmpty;
     final tieneInalcanzables = widget.rutaResultado.tieneInalcanzables;
     final entregasOrdenadas = _entregasOrdenadasTsp();

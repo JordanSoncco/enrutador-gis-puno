@@ -112,7 +112,8 @@ public:
         SearchContext& ctx,
         std::vector<double>& out_costs,
         std::vector<NodeId>& out_target_exit_node,
-        std::vector<EdgeId>& out_target_entry_edge) const = 0;
+        std::vector<EdgeId>& out_target_entry_edge,
+        TransportMode transport_mode = TransportMode::AUTO) const = 0;
 
     virtual bool shortestPathOneToOne(
         const GrafoVialCSR& g,
@@ -120,7 +121,8 @@ public:
         const ProjectedStop& target,
         std::uint8_t mode_mask,
         bool optimize_time,
-        PointToPointPath& out_path) const = 0;
+        PointToPointPath& out_path,
+        TransportMode transport_mode = TransportMode::AUTO) const = 0;
 
     virtual void onGraphWeightsChanged(const GrafoVialCSR&) {}
 };
@@ -136,7 +138,8 @@ public:
         SearchContext& ctx,
         std::vector<double>& out_costs,
         std::vector<NodeId>& out_target_exit_node,
-        std::vector<EdgeId>& out_target_entry_edge) const override;
+        std::vector<EdgeId>& out_target_entry_edge,
+        TransportMode transport_mode = TransportMode::AUTO) const override;
 
     bool shortestPathOneToOne(
         const GrafoVialCSR& g,
@@ -144,7 +147,8 @@ public:
         const ProjectedStop& target,
         std::uint8_t mode_mask,
         bool optimize_time,
-        PointToPointPath& out_path) const override;
+        PointToPointPath& out_path,
+        TransportMode transport_mode = TransportMode::AUTO) const override;
 
 private:
     mutable SearchContext p2p_ctx_;
@@ -160,8 +164,16 @@ public:
     FlatRTree& rtree() { return rtree_; }
     const FlatRTree& rtree() const { return rtree_; }
 
-    void fijarMascaraModo(std::uint8_t m) { mode_mask_ = m; }
+    void fijarMascaraModo(std::uint8_t m) {
+        mode_mask_ = m;
+        transport_mode_ = transport_mode_from_mask(m, transport_mode_);
+    }
     std::uint8_t mascaraModo() const { return mode_mask_; }
+    void fijarModoTransporte(TransportMode mode) {
+        transport_mode_ = mode;
+        mode_mask_ = mode_mask_for_transport(mode);
+    }
+    TransportMode modoTransporte() const { return transport_mode_; }
     void fijarModoAlgoritmo(std::uint8_t mode) { routing_mode_ = mode; }
     std::uint8_t modoAlgoritmo() const { return routing_mode_; }
 
@@ -177,12 +189,22 @@ public:
                                        const std::vector<ProjectedStop>& deliveries,
                                        std::uint8_t mode_mask,
                                        bool optimize_time);
+    RouteResult calcularRutaProyectada(const ProjectedStop& origin,
+                                       const std::vector<ProjectedStop>& deliveries,
+                                       std::uint8_t mode_mask,
+                                       bool optimize_time,
+                                       TransportMode transport_mode);
 
     // Fase B (Comercial): rutas alternativas, maniobras TBT y ETAs por modo respetando oneway
     AlternativeRouteResult calcularRutasConAlternativa(const ProjectedStop& origin,
                                                        const ProjectedStop& target,
                                                        std::uint8_t mode_mask,
                                                        bool optimize_time);
+    AlternativeRouteResult calcularRutasConAlternativa(const ProjectedStop& origin,
+                                                       const ProjectedStop& target,
+                                                       std::uint8_t mode_mask,
+                                                       bool optimize_time,
+                                                       TransportMode transport_mode);
     void calcularEtasModos(const ProjectedStop& origin,
                            const std::vector<ProjectedStop>& deliveries,
                            double out_etas_s[4],
@@ -241,6 +263,7 @@ private:
     SearchContext ctx_;
     DijkstraCSRAccelerator dijkstra_accel_;
     std::uint8_t mode_mask_ = 0;
+    TransportMode transport_mode_ = TransportMode::AUTO;
     std::uint8_t routing_mode_ = ROUTING_MODE_DEFAULT;
     std::unordered_map<std::string, std::uint32_t> layer_ids_;
     std::uint32_t next_layer_id_ = 10;

@@ -123,6 +123,7 @@ class RoutingEngineClient {
     required List<StopProjectionInput> deliveries,
     int modeMask = 0,
     bool optimizeTime = false,
+    int? transportMode,
   }) async {
     final int myEpoch = ++_routeEpoch;
     final m = (await _isolate.call<Map>('calcularRutaProyectada', {
@@ -146,6 +147,7 @@ class RoutingEngineClient {
           .toList(),
       'mask': modeMask,
       'optimizeTime': optimizeTime,
+      'transportMode': ?transportMode,
     }))
         .cast<String, Object?>();
 
@@ -172,11 +174,15 @@ class RoutingEngineClient {
   Future<void> fijarAlgoritmoRuteo(int mode) =>
       _isolate.call<void>('fijarAlgoritmo', {'mode': mode});
 
+  Future<void> fijarTransporte(int transportMode) =>
+      _isolate.call<void>('fijarTransporte', {'transportMode': transportMode});
+
   Future<AlternativeRouteOutput> calcularRutaAlternativa({
     required StopProjectionInput origin,
     required StopProjectionInput target,
     int modeMask = 3,
     bool optimizeTime = true,
+    int? transportMode,
   }) async {
     final m = (await _isolate.call<Map>('rutaAlternativa', {
       'origin': {
@@ -197,6 +203,7 @@ class RoutingEngineClient {
       },
       'mask': modeMask,
       'optimizeTime': optimizeTime,
+      'transportMode': ?transportMode,
     }))
         .cast<String, Object?>();
     final flatPoly = (m['poly'] as List).cast<double>();

@@ -277,15 +277,105 @@ inline double velocidad_clase_ms(unsigned clase) {
     return kmh[clase > 8 ? 6 : clase] / 3.6;
 }
 
+enum class TransportMode : std::uint8_t {
+    AUTO = 0,       // mask=3, tope 75 km/h
+    MOTO = 1,       // mask=3, tope 65 km/h
+    BICICLETA = 2,  // mask=2, tope 18 km/h
+    CAMINANDO = 3,  // mask=0, 4.5 km/h
+};
+
+inline TransportMode transport_mode_from_int(int mode_idx) {
+    switch (mode_idx) {
+        case 1: return TransportMode::MOTO;
+        case 2: return TransportMode::BICICLETA;
+        case 3: return TransportMode::CAMINANDO;
+        case 0:
+        default: return TransportMode::AUTO;
+    }
+}
+
+inline TransportMode transport_mode_from_mask(std::uint8_t mode_mask,
+                                              TransportMode preferred_veh = TransportMode::AUTO) {
+    const std::uint8_t m = mode_mask & EDGE_MASCARA_MODO;
+    if (m == 0) return TransportMode::CAMINANDO;
+    if (m == EDGE_FLAG_SOLO_PEATONAL) return TransportMode::BICICLETA;
+    return (preferred_veh == TransportMode::MOTO) ? TransportMode::MOTO : TransportMode::AUTO;
+}
+
+inline std::uint8_t mode_mask_for_transport(TransportMode mode) {
+    switch (mode) {
+        case TransportMode::AUTO:
+        case TransportMode::MOTO:
+            return static_cast<std::uint8_t>(EDGE_FLAG_CONTRAMANO | EDGE_FLAG_SOLO_PEATONAL);
+        case TransportMode::BICICLETA:
+            return static_cast<std::uint8_t>(EDGE_FLAG_SOLO_PEATONAL);
+        case TransportMode::CAMINANDO:
+            return 0;
+    }
+    return static_cast<std::uint8_t>(EDGE_FLAG_CONTRAMANO | EDGE_FLAG_SOLO_PEATONAL);
+}
+
+inline double tiempo_base_modo_s(float distance_m, float edge_auto_time_s, unsigned clase, TransportMode mode) {
+    const double d = std::max(0.01, static_cast<double>(distance_m));
+    switch (mode) {
+        case TransportMode::CAMINANDO:
+            return d / (4.5 / 3.6);
+        case TransportMode::BICICLETA: {
+            const double v_ms = std::min(18.0 / 3.6, velocidad_clase_ms(clase));
+            return d / std::max(1.0, v_ms);
+        }
+        case TransportMode::MOTO: {
+            const double v_ms = std::min(65.0 / 3.6, velocidad_clase_ms(clase));
+            const double t_cap = d / std::max(1.0, v_ms);
+            return (edge_auto_time_s > 0.0f) ? std::max(t_cap, static_cast<double>(edge_auto_time_s)) : t_cap;
+        }
+        case TransportMode::AUTO:
+        default: {
+            if (edge_auto_time_s > 0.0f) return static_cast<double>(edge_auto_time_s);
+            return d / std::max(1.0, velocidad_clase_ms(clase));
+        }
+    }
+}
+
+inline double factor_pendiente_modo(float distance_m, std::int16_t delta_z_dm, TransportMode mode) {
+    if (delta_z_dm == 0 || distance_m < 5.0f) return 1.0;
+    const double dz_m = static_cast<double>(delta_z_dm) * 0.1;
+    const double slope = std::clamp(dz_m / static_cast<double>(distance_m), -0.18, 0.18);
+    switch (mode) {
+        case TransportMode::CAMINANDO:
+            return (slope >= 0.0) ? (1.0 + 3.5 * slope) : std::max(0.90, 1.0 + 0.45 * slope);
+        case TransportMode::BICICLETA:
+            return (slope >= 0.0) ? (1.0 + 4.5 * slope) : std::max(0.80, 1.0 + 0.90 * slope);
+        case TransportMode::MOTO:
+        case TransportMode::AUTO:
+        default:
+            return (slope >= 0.0) ? (1.0 + 2.5 * slope) : std::max(0.88, 1.0 + 0.40 * slope);
+    }
+}
+
+inline double tiempo_arista_modo_s(float distance_m,
+                                   float edge_auto_time_s,
+                                   unsigned clase,
+                                   std::int16_t delta_z_dm,
+                                   TransportMode mode) {
+    const double base_t = std::max(0.01, tiempo_base_modo_s(distance_m, edge_auto_time_s, clase, mode));
+    return base_t * factor_pendiente_modo(distance_m, delta_z_dm, mode);
+}
+
+inline float costo_arista_dijkstra_modo(float distance_m,
+                                        float edge_auto_time_s,
+                                        unsigned clase,
+                                        std::int16_t delta_z_dm,
+                                        TransportMode mode,
+                                        bool optimize_time) {
+    if (!optimize_time) return std::max(0.01f, distance_m);
+    return static_cast<float>(
+        std::max(0.01, tiempo_arista_modo_s(distance_m, edge_auto_time_s, clase, delta_z_dm, mode)));
+}
+
 // Peso estrictamente positivo para Dijkstra Min-Heap: distancia pura o tiempo ajustado por pendiente (delta_z_dm).
 inline float costo_arista_dijkstra(float distance_m, float travel_time_s, std::int16_t delta_z_dm, bool optimize_time) {
-    if (!optimize_time) return std::max(0.01f, distance_m);
-    const float base_t = std::max(0.01f, travel_time_s);
-    if (delta_z_dm == 0 || distance_m < 5.0f) return base_t;
-    const float dz_m = static_cast<float>(delta_z_dm) * 0.1f;
-    const float slope = std::clamp(dz_m / distance_m, -0.18f, 0.18f);
-    const float factor = (slope >= 0.0f) ? (1.0f + 2.5f * slope) : std::max(0.88f, 1.0f + 0.4f * slope);
-    return base_t * factor;
+    return costo_arista_dijkstra_modo(distance_m, travel_time_s, 6u, delta_z_dm, TransportMode::AUTO, optimize_time);
 }
 
 }  // namespace routing_core

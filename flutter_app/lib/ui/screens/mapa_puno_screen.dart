@@ -2658,11 +2658,12 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     final alt = _grafo.rutaResultado.alternativa;
     final priPts = _grafo.rutaResultado.puntosPolilinea;
     if (priPts.length >= 2) {
-      final segsPri = _grafo.rutaResultado.etasPorModoSegundos[_modoTransporte.index] ??
-          _grafo.rutaResultado.duracionSegundos;
+      final segsPri = _grafo.rutaResultado.duracionSegundos > 0
+          ? _grafo.rutaResultado.duracionSegundos
+          : (_grafo.rutaResultado.etasPorModoSegundos[_modoTransporte.index] ?? 0.0);
       globos.add(GloboEtaData(
         texto: GlobosEtaRuta.formatearSegundos(segsPri, _grafo.rutaResultado.distanciaTotal, _modoTransporte),
-        posicion: priPts[priPts.length ~/ 2],
+        posicion: GlobosEtaRuta.puntoMedioPorDistancia(priPts),
         esActiva: !_grafo.usarRutaAlternativa,
         onTap: () => _grafo.seleccionarRutaAlternativa(false),
       ));
@@ -2670,7 +2671,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
     if (alt != null && alt.puntosPolilinea.length >= 2) {
       globos.add(GloboEtaData(
         texto: GlobosEtaRuta.formatearSegundos(alt.duracionSegundos, alt.distanciaTotal, _modoTransporte),
-        posicion: alt.puntosPolilinea[alt.puntosPolilinea.length ~/ 2],
+        posicion: GlobosEtaRuta.puntoAnclaAlternativa(alt.puntosPolilinea, priPts),
         esActiva: _grafo.usarRutaAlternativa,
         onTap: () => _grafo.seleccionarRutaAlternativa(true),
       ));

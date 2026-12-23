@@ -246,6 +246,8 @@ FFI_EXPORT int32_t motor_calcular_etas_modos(
     double* out_etas_s_4,
     double* out_dists_m_4);
 
+FFI_EXPORT void motor_fijar_transporte(void* ptr, int32_t transport_mode);
+
 #ifdef __cplusplus
 }
 #endif
