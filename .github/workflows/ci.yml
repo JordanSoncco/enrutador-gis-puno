@@ -1,0 +1,50 @@
+name: C++20 Engine CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux (GCC C++20)
+            os: ubuntu-latest
+            is_windows: false
+          - name: Windows (MSVC C++20)
+            os: windows-latest
+            is_windows: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: >
+          cmake -S native_engine -B native_engine/build
+          -DCMAKE_BUILD_TYPE=Release
+          -DENRUTADOR_BUILD_CLI=ON
+          -DENRUTADOR_BUILD_TESTS=ON
+          -DENRUTADOR_BUILD_SERVER=ON
+
+      - name: Build native_engine (Release)
+        run: cmake --build native_engine/build --config Release --parallel
+
+      - name: Run C++20 unit_tests & main_cli (Linux)
+        if: ${{ !matrix.is_windows }}
+        run: |
+          ./native_engine/build/unit_tests
+          ./native_engine/build/main_cli
+
+      - name: Run C++20 unit_tests & main_cli (Windows)
+        if: ${{ matrix.is_windows }}
+        shell: pwsh
+        run: |
+          .\native_engine\build\Release\unit_tests.exe
+          .\native_engine\build\Release\main_cli.exe
