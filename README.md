@@ -57,15 +57,15 @@
 
 - **Cartografía vectorial GPU 100 % offline:** Renderizado nativo en Windows y Android con **MapLibre GL** sobre `puno_base.pmtiles` y `peru_macro.pmtiles`, estilos **Claro**, **Oscuro** y **Satélite (Esri)**, flechas direccionales `oneway` y sprites HD generados en memoria.
 - **Navegación activa giro a giro con voz TTS offline:** HUD comercial de maniobras paso a paso, simulador de recorrido, brújula, cálculo de ETA unificado por modo (Auto, Moto, Bici, Pie) con pendiente DEM y marcadores numerados 100 % offline.
-- **Búsqueda instantánea offline + resaltado vial:** **Filtro de Bloom + B+Tree** en C++20 para jirones y códigos catastrales (`COD_CAT`), combinado con índice local **SQLite FTS5** de POIs y resaltado geométrico directo sobre el mapa.
+- **Búsqueda instantánea offline + resaltado vial:** Doble **Filtro de Bloom + Árbol B+ (orden 32) + Damerau-Levenshtein OSA (PD)** en C++20 para jirones y códigos catastrales (`COD_CAT`), combinado con índice local **SQLite FTS5** de POIs y resaltado geométrico directo sobre el mapa.
 - **Gestión municipal y catastral en caliente (`DeltaOverlay` + `CadastrePipeline`):**
-  - Bloqueo de esquinas, cuadras y jirones completos en tiempo `O(k)` con *bitsets* e índice invertido, además de trazado seguro de vías nuevas.
+  - Bloqueo de esquinas, cuadras y jirones completos en tiempo `O(1)` / `O(k)` con *bitsets* de 64 bits e índice invertido, además de trazado seguro de vías nuevas.
   - Ingesta nativa de GeoJSON mediante `simdjson` con reproyección **UTM Zona 19S (`EPSG:32719`) → WGS84 (`EPSG:4326`)**, *snapping*, *planar noding*, verificación previa **Dry-Run** y capas reversibles (`layer_id`).
 - **Motor algorítmico nativo C++20 (`routing_core`):**
-  - **Map-matching espacial sub-microsegundo:** Árbol **Flat STR R-Tree** con proyección exacta `{edge_id, t}` sin subdividir el grafo.
-  - **Ruteo punto a punto:** **A\* Bidireccional** consistente y **Dijkstra CSR** con colas indexadas y `SearchContext` de reinicio `O(1)`.
-  - **Optimización multi-parada (TSP):** Programación Dinámica exacta **Held-Karp** (`M <= 15`) y heurística **Simulated Annealing + 2-opt / Or-opt** (`M > 15`).
-  - **Conectividad dirigida:** **Kosaraju SCC** para diagnóstico de componentes fuertemente conexas y validación de accesibilidad vehicular.
+  - **Map-matching espacial en microsegundos:** Árbol **Flat STR R-Tree** (fanout 16) con búsqueda *best-first* por cola de prioridad y proyección continua `{edge_id, fraction_t}` sin subdividir el grafo.
+  - **Ruteo punto a punto:** **Dijkstra CSR Min-Heap** con `SearchContext` de reinicio `O(1)`, respeto de sentidos únicos (`oneway`) y ajuste de pendiente DEM SRTM 30 m por tramos ($w > 0$).
+  - **Optimización multi-parada (TSP):** Camino abierto con línea base **TSP Voraz** refinada mediante **Simulated Annealing** (`5,000` iteraciones, α = 0.996, semilla determinista) y búsqueda local dirigida **2-opt / Or-opt** e intercambio, más ruta de retorno al origen opcional en la app.
+  - **Conectividad dirigida:** **Kosaraju SCC** en tiempo lineal `O(V + E)` para depurar componentes aisladas del mapa base.
 - **Servidor HTTP opcional (`enrutador_server`):** API REST local C++20 sin dependencias externas (`WinSock2`/POSIX + `simdjson`), habilitable con `-DENRUTADOR_BUILD_SERVER=ON`.
 
 ---
@@ -76,10 +76,10 @@
 flowchart TD
     DATA["Datos Offline<br/>PRV2 (DEM SRTM 30m) · GeoJSON UTM19S · PMTiles · SQLite FTS5"] --> PIPE["CadastrePipeline<br/>simdjson · Snapping · Planar Noding · Dry-Run"]
     PIPE --> CSR["GrafoVialCSR (C++20)<br/>EdgeCSR 24B · DeltaOverlay · Bitsets · StringPool"]
-    CSR --> RTREE["Flat STR R-Tree<br/>Map-Matching &lt; 4 µs"]
-    CSR --> SEARCH["SearchIndex<br/>Bloom Filter + B+Tree"]
-    CSR --> ACCEL["IAceleradorRuteo<br/>A* Bidireccional · Dijkstra CSR · Kosaraju SCC"]
-    CSR --> TSP["TspSolver<br/>Held-Karp DP (M≤15) · SA + 2-opt/Or-opt"]
+    CSR --> RTREE["Flat STR R-Tree<br/>Map-Matching Best-First (~7.1 µs)"]
+    CSR --> SEARCH["SearchIndex<br/>Bloom Filter + B+Tree + OSA (PD)"]
+    CSR --> ACCEL["IAceleradorRuteo<br/>Dijkstra CSR Min-Heap · Kosaraju SCC"]
+    CSR --> TSP["TspSolver<br/>TSP Voraz · SA + 2-opt/Or-opt"]
     RTREE & SEARCH & ACCEL & TSP --> FFI["ffi_bridge (C ABI v1 + v2)<br/>Cero excepciones · Buffers gestionados"]
     FFI <--> ISO["Dart Worker Isolate<br/>dart:ffi asíncrono (60 FPS UI)"]
     ISO <--> APP["Flutter App (Windows + Android)<br/>MapLibre GL GPU · Modo Conductor · Modo Municipal · TTS"]
@@ -100,11 +100,11 @@ flowchart TD
 | Módulo / Problema | Algoritmo / Estructura | Propiedad / Complejidad | Archivo principal |
 | --- | --- | --- | --- |
 | Grafo vial + cierres dinámicos | **CSR** + **DeltaOverlay** + **Bitsets** | Memoria lineal `24 B/arista`, bloqueo `O(1)` / jirón `O(k)` | [`graph_csr.hpp`](native_engine/core/include/routing_core/graph_csr.hpp) |
-| Map-matching geográfico | **Flat STR R-Tree** (fanout 16) | Consulta típica `< 4 µs` con proyección continua `{edge, t}` | [`spatial_rtree.hpp`](native_engine/core/include/routing_core/spatial_rtree.hpp) |
-| Búsqueda offline de calles y catastro | **Bloom Filter** + **B+Tree** | Filtro `k=7` (FP `< 1%`), búsqueda por prefijo `O(log n + r)` | [`search_index.hpp`](native_engine/core/include/routing_core/search_index.hpp) |
-| Camino más corto punto a punto | **A\* Bidireccional** / **Dijkstra CSR** | Reducción del **72.5 %** de nodos expandidos vs Dijkstra | [`accelerator.hpp`](native_engine/core/include/routing_core/accelerator.hpp) |
-| Conectividad dirigida | **Kosaraju SCC** | Detección lineal `O(V + E)` de islas/tramos sin salida | [`graph_csr.hpp`](native_engine/core/include/routing_core/graph_csr.hpp) |
-| Secuenciación multi-parada (TSP) | **Held-Karp DP** (`M <= 15`) / **SA + 2-opt / Or-opt** | Óptimo exacto `O(M² · 2^M)` para `M <= 15` | [`tsp_solver.hpp`](native_engine/core/include/routing_core/tsp_solver.hpp) |
+| Map-matching geográfico | **Flat STR R-Tree** (fanout 16, *best-first*) | Consulta promedio `O(log E)` (`7.10 µs`) con proyección `{edge, t}` | [`spatial_rtree.hpp`](native_engine/core/include/routing_core/spatial_rtree.hpp) |
+| Búsqueda offline de calles y catastro | **Bloom Filter** + **B+Tree** + **Damerau-Levenshtein OSA** | Filtro `k=7` (FP `0.7 %`), prefijo `O(log32 n + r)`, respaldo `O(N_tok · L²)` | [`search_index.hpp`](native_engine/core/include/routing_core/search_index.hpp) |
+| Camino más corto punto a punto | **Dijkstra CSR Min-Heap** + pendiente DEM | `O((V + E) log V)` con `SearchContext` `O(1)` y pesos `w > 0` | [`accelerator.hpp`](native_engine/core/include/routing_core/accelerator.hpp) |
+| Conectividad dirigida | **Kosaraju SCC** | Detección lineal `O(V + E)` de la componente vehicular principal | [`graph_csr.hpp`](native_engine/core/include/routing_core/graph_csr.hpp) |
+| Secuenciación multi-parada (TSP) | **TSP Voraz** + **SA + 2-opt / Or-opt / Swap** | `O(P · k³ + I · k)` (`P ≤ 40`, `I = 5,000`) sobre camino abierto | [`tsp_solver.hpp`](native_engine/core/include/routing_core/tsp_solver.hpp) |
 | Ingesta catastral + reproyección | **CadastrePipeline** (`simdjson` + UTM 19S → WGS84) | *Snapping* `<= 2 m`, *planar noding*, **Dry-Run** y *rollback* | [`cadastre_pipeline.hpp`](native_engine/core/include/routing_core/cadastre_pipeline.hpp) |
 | Persistencia binaria compacta | **Formato PRV2** con elevación DEM SRTM 30 m | Carga completa de `58,409` nodos en **44.4 ms** | [`prv2_io.hpp`](native_engine/core/include/routing_core/prv2_io.hpp) |
 
@@ -116,15 +116,14 @@ Medidos sobre la red regional de Puno ([`puno_region_v2.prv2`](flutter_app/asset
 
 | Prueba | Resultado observado | Comparativa / Referencia |
 | --- | --- | --- |
-| **Carga PRV2 + construcción STR R-Tree** (`58,409` nodos) | **44.44 ms** | `83.1 ms` en v1.0 |
-| **Ruta regional 4 paradas** (Held-Karp + A\* Bidireccional) | **25.80 ms** (`462.10 km`) | `161.03 ms` en v1.0; `621.54 km` con TSP voraz |
-| **Map-matching STR R-Tree** | **3.86 µs/query** | Reemplaza escaneo lineal cuadrático |
-| **Dijkstra CSR Min-Heap vs Lineal** (`V = 3,000`) | **648.3 µs** | `6,084.6 µs` lineal (**9.39x** más rápido) |
-| **Bloom + B+Tree** (`26,255` entradas, `h = 4`, FP `0.7 %`) | **12.97 µs** | `98.59 µs` escaneo lineal (**7.60x** más rápido) |
-| **A\* Bidireccional vs Dijkstra CSR** (`10` pares Puno) | **1,170.6 µs** (`7,994` nodos) | `2,126.3 µs` (`29,078` nodos) — **72.5 %** menos nodos |
-| **TSP Held-Karp exacto (`N = 12` / `N = 15`)** | **0.85 ms** / **10.65 ms** | Ahorro de distancia **7.95 %** / **7.12 %** vs voraz |
-| **TSP SA + 2-opt / Or-opt (`N = 20` / `N = 30`)** | **0.68 ms** / **0.97 ms** | Ahorro de distancia **4.69 %** / **9.61 %** vs voraz |
-| **Escala Nacional (`3,000,000` nodos, `11,993,000` aristas)** | Construcción **288.7 ms**, RAM CSR **326.0 MB** (`113.9 B/nodo`) | A\* Bidireccional extremo a extremo en **1,015.9 ms** (`--scale-peru`) |
+| **Carga PRV2 + construcción STR R-Tree** (`58,409` nodos) | **44.4 ms** (`113.8 B/nodo`) | Inicio interactivo 100 % local |
+| **Kosaraju SCC** (grafo base vehicular) | **58,089 / 58,409 nodos** (`99.45 %`) | `0 / 441` puntos aislados en Azángaro |
+| **Map-matching Flat STR R-Tree** (`1,000` consultas) | **7.10 µs/query** | Búsqueda *best-first* con proyección continua `{edge_id, t}` |
+| **Dijkstra CSR Min-Heap vs Lineal** (`V = 3,000`) | **1,351 µs** | `13,990 µs` lineal (**10.36x** más rápido) |
+| **Búsqueda offline** (`28,799` entradas, `h = 4`, `1,511` hojas) | Respaldo OSA **112 µs** en PC (`1,312.4 µs` en Android C++) | Doble Bloom (`k = 7`, `0 %` FN, `0.7 %` FP) + B+Tree |
+| **TSP SA + 2-opt / Or-opt** (rutas regionales `10 / 15 / 20 / 30` paradas) | Ahorro **1.36 % / 6.31 % / 4.69 % / 9.61 %** vs voraz | **1.59 ms** en el solucionador TSP para `30` paradas |
+| **Escala Nacional sintética** (`3,000,000` nodos) | RAM CSR **≈ 326 MB** (`113.8 B/nodo`) | Verificación de memoria en escritorio (`--scale-peru`) |
+| **Pruebas automatizadas** | **56 / 56** C++20 + **65 / 65** Flutter/Dart | `ALL PASS` en motor nativo, FFI e interfaz |
 
 ---
 
@@ -134,7 +133,7 @@ Medidos sobre la red regional de Puno ([`puno_region_v2.prv2`](flutter_app/asset
 .
 ├── native_engine/                # Motor algorítmico C++20 y librería compartida FFI
 │   ├── CMakeLists.txt            # Targets: routing_core, enrutador_puno, main_cli, benchmark, unit_tests, enrutador_server
-│   ├── core/include/routing_core/# Headers CSR, STR R-Tree, PRV2, CadastrePipeline, SearchIndex, A*, TSP
+│   ├── core/include/routing_core/# Headers CSR, STR R-Tree, PRV2, CadastrePipeline, SearchIndex, Dijkstra, TSP
 │   ├── core/src/                 # Implementación C++20
 │   ├── include/                  # Fachada (enrutador.hpp) y C ABI (ffi_bridge.h)
 │   ├── adapters/ffi/             # Puente C ABI v1 + v2 sin excepciones hacia Dart
