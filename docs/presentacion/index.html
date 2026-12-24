@@ -3,12 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
   <title>01/14 · Portada — PunoMaps</title>
   <link rel="stylesheet" href="./assets/css/styles.css">
 </head>
 <body>
-  <canvas id="bg-network" class="bg-canvas" aria-hidden="true"></canvas>
+  <!-- Curvas de nivel topográficas sutiles del Altiplano -->
+  <svg class="topo-bg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="none" stroke="#CBD5E1" stroke-width="1.2">
+      <path d="M-80 140 C 160 70, 340 240, 580 175 C 830 108, 980 28, 1260 95 C 1430 136, 1540 190, 1680 150"/>
+      <path d="M-60 220 C 190 155, 360 325, 620 250 C 880 175, 1020 96, 1300 168 C 1460 210, 1560 255, 1680 225"/>
+      <path d="M-90 315 C 140 260, 330 410, 590 345 C 860 278, 1060 195, 1340 265 C 1490 302, 1570 340, 1690 310"/>
+      <path d="M-70 430 C 180 390, 380 515, 650 455 C 920 395, 1110 315, 1380 385 C 1510 418, 1590 450, 1690 420"/>
+      <path d="M-80 565 C 160 520, 390 645, 690 580 C 970 520, 1160 445, 1420 520 C 1540 555, 1610 580, 1700 555"/>
+      <path d="M-60 710 C 210 660, 440 780, 740 720 C 1030 660, 1210 590, 1460 668 C 1565 700, 1620 725, 1700 700"/>
+      <path d="M-40 830 C 240 785, 480 885, 790 835 C 1080 788, 1260 730, 1500 795 C 1590 820, 1640 845, 1700 828"/>
+      <!-- Anillos topográficos de cerros del Altiplano -->
+      <ellipse cx="1360" cy="145" rx="190" ry="72" transform="rotate(-11 1360 145)"/>
+      <ellipse cx="1360" cy="145" rx="125" ry="44" transform="rotate(-11 1360 145)"/>
+      <ellipse cx="1360" cy="145" rx="64" ry="22" transform="rotate(-11 1360 145)"/>
+      <ellipse cx="210" cy="760" rx="220" ry="82" transform="rotate(9 210 760)"/>
+      <ellipse cx="210" cy="760" rx="145" ry="50" transform="rotate(9 210 760)"/>
+      <ellipse cx="210" cy="760" rx="74" ry="25" transform="rotate(9 210 760)"/>
+    </g>
+  </svg>
+
   <div id="slide-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
   <main id="deck" class="deck" aria-roledescription="presentación" aria-label="PunoMaps — Navegación y Logística Offline para el Altiplano">
@@ -33,23 +52,23 @@
               <span class="eyebrow">ANÁLISIS Y DISEÑO DE ALGORITMOS · PROYECTO FINAL</span>
             </div>
 
-            <h1 class="cover-title anim-in">PunoMaps</h1>
+            <h1 class="cover-title anim-in">Puno<span>Maps</span></h1>
             <p class="cover-subtitle anim-in">
-              <strong class="accent-green">PunoMaps:</strong> Navegación y Logística <span class="accent-blue">100 % Offline</span> para el Altiplano, impulsada por motor C++20 y renderizado GPU local.
+              Navegación urbana, desvíos inmediatos y logística multi-parada <strong class="accent-blue">100 % offline</strong> para el Altiplano, impulsada por motor propio en <strong class="accent-green">C++20</strong> y mapas locales en GPU.
             </p>
 
             <div class="cover-metrics anim-in">
               <div class="pill-metric">
                 <strong class="mono" data-count-to="58409">58,409</strong>
-                <span>nodos en Puno cargados en 44.4 ms</span>
+                <span>nodos de la Región Puno listos al instante sin internet</span>
               </div>
-              <div class="pill-metric">
-                <strong class="mono accent-blue">$0</strong>
-                <span>operación local sin APIs ni datos móviles</span>
+              <div class="pill-metric pill-metric--blue">
+                <strong class="mono">$0</strong>
+                <span>operación totalmente local sin APIs ni datos móviles</span>
               </div>
-              <div class="pill-metric">
-                <strong class="mono accent-amber" data-count-to="3000000">3,000,000</strong>
-                <span>nodos probados en ~326 MB RAM</span>
+              <div class="pill-metric pill-metric--amber">
+                <strong class="mono" data-count-to="3000000">3,000,000</strong>
+                <span>nodos validados para escalar a todo el Perú</span>
               </div>
             </div>
 
@@ -73,7 +92,7 @@
                 <img src="./assets/screenshots/01_exploracion_claro.png" alt="Pantalla inicial real de PunoMaps en modo claro con logo llama y botón Reparto">
               </div>
             </div>
-            <span class="phone-caption">Captura real · Modo Claro Offline</span>
+            <span class="phone-caption">Modo Claro · 100 % Offline</span>
           </div>
         </div>
       </div>
@@ -87,40 +106,40 @@
         <header class="slide-head anim-in">
           <span class="eyebrow eyebrow--amber">PLANTEAMIENTO DEL PROBLEMA</span>
           <h2 class="slide-title">Limitaciones reales de la navegación en el Altiplano</h2>
-          <p class="slide-lead">Las plataformas dependientes de la nube fallan en corredores interprovinciales, bloqueos súbitos y entregas locales.</p>
+          <p class="slide-lead">Las plataformas dependientes de la nube fallan en corredores interprovinciales, bloqueos súbitos y entregas diarias.</p>
         </header>
 
         <div class="grid-split">
           <div class="problem-grid">
             <article class="card anim-in">
               <span class="card-index card-index--red mono">01</span>
-              <h3>Conectividad móvil nula</h3>
-              <p>En el corredor interprovincial Puno–Juliaca–Azángaro y zonas rurales del anillo del lago se pierde cobertura celular, impidiendo el cálculo remoto de rutas.</p>
+              <h3>Conectividad móvil nula o inestable</h3>
+              <p>En el corredor interprovincial Puno–Juliaca–Azángaro y zonas rurales del anillo del lago se pierde señal celular, impidiendo calcular rutas en la nube.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--amber mono">02</span>
               <h3>Cierres viales sin aviso previo</h3>
-              <p>Ferias sabatinas (Av. Simón Bolívar), obras y bloqueos repentinos requieren cerrar tramos localmente y recalcular desvíos en milisegundos sin depender de servidores.</p>
+              <p>Ferias sabatinas (Av. Simón Bolívar), obras y bloqueos repentinos exigen cerrar tramos localmente y recalcular desvíos al instante sin esperar a un servidor.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--blue mono">03</span>
               <h3>Repartos multi-parada ineficientes</h3>
-              <p>Secuenciar entre 15 y 30 entregas a criterio manual introduce cruces innecesarios, mayor gasto de combustible y un retorno improvisado al punto de origen.</p>
+              <p>Ordenar entre 15 y 30 entregas a criterio manual genera cruces innecesarios, mayor gasto de combustible y un regreso improvisado al punto de origen.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--green mono">04</span>
               <h3>Relieve, sentidos únicos y toponimia</h3>
-              <p>Sobre los 3,800 m s. n. m., las pendientes pronunciadas, vías unidireccionales (<code class="mono">oneway</code>) y búsquedas con errores tipográficos degradan la experiencia diaria.</p>
+              <p>Sobre los 3,800 m s. n. m., las pendientes pronunciadas, las vías de sentido único y los errores al escribir nombres de calles dificultan la navegación diaria.</p>
             </article>
           </div>
 
           <div class="phone-stage">
             <div class="device-phone">
               <div class="device-screen">
-                <img src="./assets/screenshots/05_ruta_regional.png" alt="Corredor regional real Puno a Juliaca y Azángaro en modo oscuro 100% offline">
+                <img src="./assets/screenshots/05_ruta_regional.png" alt="Corredor regional real Puno a Juliaca y Azángaro en modo oscuro 100 % offline">
               </div>
             </div>
             <span class="phone-caption">Corredor Puno–Juliaca–Azángaro · 118.10 km offline</span>
@@ -136,65 +155,77 @@
       <div class="slide-inner">
         <header class="slide-head anim-in">
           <span class="eyebrow">DIFERENCIACIÓN DE PRODUCTO</span>
-          <h2 class="slide-title">Comparativa técnica frente a navegadores comerciales</h2>
-          <p class="slide-lead">PunoMaps integra motor algorítmico propio en C++20 diseñado para autonomía total y logística regional.</p>
+          <h2 class="slide-title">Valor real frente a navegadores comerciales</h2>
+          <p class="slide-lead">Diseñado desde cero para autonomía total en el dispositivo, desvíos locales y logística regional.</p>
         </header>
 
         <div class="table-wrapper anim-in" tabindex="0" role="region" aria-labelledby="cmp-caption">
           <table class="cmp-table">
-            <caption id="cmp-caption" class="visually-hidden">Comparativa de capacidades entre Google Maps, Waze, Organic Maps y PunoMaps</caption>
+            <caption id="cmp-caption" class="visually-hidden">Comparativa de valor para el usuario entre Google Maps, Waze, Organic Maps y PunoMaps</caption>
             <thead>
               <tr>
-                <th scope="col">Capacidad técnica</th>
+                <th scope="col">Lo que necesita el usuario</th>
                 <th scope="col">
-                  <span class="cmp-brand"><img src="./assets/logos/google-maps.svg" alt="">Google Maps</span>
+                  <span class="cmp-brand">
+                    <span class="cmp-brand-icon"><img src="./assets/logos/google-maps.svg" alt=""></span>
+                    Google Maps
+                  </span>
                 </th>
                 <th scope="col">
-                  <span class="cmp-brand"><img src="./assets/logos/waze.svg" alt="">Waze</span>
+                  <span class="cmp-brand">
+                    <span class="cmp-brand-icon"><img src="./assets/logos/waze.svg" alt=""></span>
+                    Waze
+                  </span>
                 </th>
                 <th scope="col">
-                  <span class="cmp-brand"><img src="./assets/logos/organic-maps.svg" alt="">Organic Maps</span>
+                  <span class="cmp-brand">
+                    <span class="cmp-brand-icon"><img src="./assets/logos/organic-maps.svg" alt=""></span>
+                    Organic Maps
+                  </span>
                 </th>
                 <th scope="col" class="cmp-col-highlight">
-                  <span class="cmp-brand"><img src="./assets/logos/logo_punomaps.png" alt="">PunoMaps</span>
+                  <span class="cmp-brand">
+                    <span class="cmp-brand-icon cmp-brand-icon--dark"><img src="./assets/logos/logo_punomaps.png" alt=""></span>
+                    PunoMaps
+                  </span>
                 </th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Operación 100 % offline (mapa + ruteo + búsqueda)</th>
+                <th scope="row">Mapa, rutas, guía por voz y búsqueda sin internet</th>
                 <td><span class="status-pill status-mid">Parcial · caduca</span></td>
                 <td><span class="status-pill status-no">Requiere internet</span></td>
                 <td><span class="status-pill status-yes">Sí</span></td>
-                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · .prv2 + .pmtiles</span></td>
+                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · autonomía total + guía por voz</span></td>
               </tr>
               <tr>
-                <th scope="row">Bloqueos locales y desvíos inmediatos <span class="mono">O(1)</span></th>
+                <th scope="row">Cerrar una calle y desviar la ruta al instante</th>
                 <td><span class="status-pill status-no">Depende de nube</span></td>
                 <td><span class="status-pill status-no">Depende de nube</span></td>
                 <td><span class="status-pill status-no">No disponible</span></td>
-                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · bitset O(1)</span></td>
+                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · desvío inmediato local</span></td>
               </tr>
               <tr>
-                <th scope="row">Optimización multi-parada + retorno al origen</th>
-                <td><span class="status-pill status-mid">Máx. 10 sin orden</span></td>
+                <th scope="row">Ordenar múltiples entregas + retorno al origen</th>
+                <td><span class="status-pill status-mid">Máx. 10 sin ordenar</span></td>
                 <td><span class="status-pill status-no">Solo 1 parada</span></td>
                 <td><span class="status-pill status-no">No disponible</span></td>
-                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · SA + 2-opt (-9.61 %)</span></td>
+                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · ruta optimizada + regreso</span></td>
               </tr>
               <tr>
-                <th scope="row">Búsqueda offline tolerante a errores tipográficos</th>
-                <td><span class="status-pill status-no">En la nube</span></td>
-                <td><span class="status-pill status-no">En la nube</span></td>
-                <td><span class="status-pill status-mid">Exacta / básica</span></td>
-                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · Bloom + B+ + PD</span></td>
+                <th scope="row">Encontrar calles aun con errores al escribir</th>
+                <td><span class="status-pill status-no">Solo con señal</span></td>
+                <td><span class="status-pill status-no">Solo con señal</span></td>
+                <td><span class="status-pill status-mid">Búsqueda básica</span></td>
+                <td class="cmp-col-highlight"><span class="status-pill status-yes">Sí · corrige errores sin red</span></td>
               </tr>
               <tr>
-                <th scope="row">Costo operativo en APIs externas</th>
+                <th scope="row">Costo operativo en APIs o datos móviles</th>
                 <td><span class="status-pill status-no">Cuota comercial</span></td>
                 <td><span class="status-pill status-mid">Nube / anuncios</span></td>
                 <td><span class="status-pill status-yes">$0</span></td>
-                <td class="cmp-col-highlight"><span class="status-pill status-yes">$0 · 100 % local</span></td>
+                <td class="cmp-col-highlight"><span class="status-pill status-yes">$0 · 100 % en el equipo</span></td>
               </tr>
             </tbody>
           </table>
@@ -203,46 +234,64 @@
     </section>
 
     <!-- ====================================================================
-         SLIDE 04 · OBJETIVOS (GENERAL Y ESPECÍFICOS)
+         SLIDE 04 · OBJETIVOS, EQUIPOS Y ALCANCE
          ==================================================================== -->
-    <section class="slide" data-slide="4" aria-label="Objetivos">
+    <section class="slide" data-slide="4" aria-label="Objetivos, Equipos y Alcance">
       <div class="slide-inner">
         <header class="slide-head anim-in">
-          <span class="eyebrow eyebrow--blue">OBJETIVOS DEL PROYECTO</span>
-          <h2 class="slide-title">Meta general y objetivos específicos del núcleo algorítmico</h2>
+          <span class="eyebrow eyebrow--blue">OBJETIVOS, EQUIPOS Y ALCANCE</span>
+          <h2 class="slide-title">Meta general, plataforma operativa y objetivos específicos</h2>
         </header>
 
         <div class="objectives-layout">
           <article class="obj-general anim-in">
             <span class="eyebrow">OBJETIVO GENERAL</span>
             <p>
-              Diseñar e implementar un motor de navegación y logística multi-parada <strong class="accent-green">100 % offline</strong> en C++20 y Flutter para la Región Puno, garantizando respuestas interactivas <strong class="mono accent-blue">&lt; 50 ms</strong> mediante estructuras compactas y algoritmos exactos y metaheurísticos de Unidad I y Unidad II.
+              Diseñar e implementar un motor de navegación y logística multi-parada <strong class="accent-green">100 % offline</strong> en C++20 y Flutter para la Región Puno, ofreciendo respuestas fluidas al instante mediante estructuras compactas y algoritmos exactos y metaheurísticos de Unidad I y Unidad II.
             </p>
           </article>
 
+          <section class="scope-banner anim-in" aria-label="Equipos y alcance del proyecto">
+            <span class="scope-banner__label">EQUIPOS Y ALCANCE</span>
+            <div class="scope-items">
+              <div class="scope-item">
+                <strong>Android y PC Windows</strong>
+                <span>Operativo hoy en smartphones y computadoras 100 % offline</span>
+              </div>
+              <div class="scope-item">
+                <strong>Región Puno · 58,409 nodos</strong>
+                <span>Cobertura urbana e interprovincial real sin internet</span>
+              </div>
+              <div class="scope-item">
+                <strong>Escala Perú · 3,000,000 nodos</strong>
+                <span>Arquitectura validada para crecer a todo el país</span>
+              </div>
+            </div>
+          </section>
+
           <div class="grid-2">
             <article class="card anim-in">
-              <span class="card-index card-index--blue mono">OE1</span>
-              <h3>Grafo vial compacto y conectividad garantizada</h3>
-              <p>Representar la red vial en dígrafo CSR de baja memoria, filtrar islas con Kosaraju SCC <span class="mono">O(V+E)</span>, proyectar GPS con STR R-Tree y aplicar bloqueos en <span class="mono">O(1)</span>.</p>
+              <span class="card-index mono">OE1</span>
+              <h3>Red vial compacta y conectividad garantizada</h3>
+              <p>Almacenar las calles en una estructura de baja memoria, eliminar islas aisladas con componentes fuertemente conexas y habilitar bloqueos inmediatos.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--green mono">OE2</span>
-              <h3>Caminos mínimos con relieve y desvíos al instante</h3>
-              <p>Implementar Dijkstra con Min-Heap binario <span class="mono">O((V+E) log V)</span>, respetando sentidos únicos (<code class="mono">oneway</code>) y pesos positivos ajustados por pendiente altitudinal.</p>
+              <h3>Caminos mínimos con relieve y desvíos en vivo</h3>
+              <p>Calcular rutas óptimas respetando sentidos únicos de circulación, el esfuerzo de las pendientes del Altiplano y los cierres temporales en terreno.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--amber mono">OE3</span>
-              <h3>Optimización logística multi-parada con retorno</h3>
-              <p>Superar al TSP Voraz (Unidad I) mediante Simulated Annealing + 2-opt (Unidad II) en <span class="mono">&lt; 2 ms</span>, integrando ruta más corta de regreso al origen al finalizar entregas.</p>
+              <h3>Logística multi-parada con retorno al origen</h3>
+              <p>Superar el ordenamiento voraz de entregas mediante optimización metaheurística en milisegundos, incluyendo el regreso automático al punto de partida.</p>
             </article>
 
             <article class="card anim-in">
               <span class="card-index card-index--green mono">OE4</span>
-              <h3>Búsqueda offline instantánea tolerante a errores</h3>
-              <p>Combinar Filtro de Bloom (<span class="mono">k = 7</span>), Árbol B+ (<span class="mono">h = 4</span>) y respaldo Damerau-Levenshtein (PD) con ordenamiento contextual por proximidad geográfica.</p>
+              <h3>Búsqueda offline tolerante a errores</h3>
+              <p>Combinar filtrado rápido, índice ordenado por prefijos y corrección aproximada para sugerir calles y lugares ordenados por cercanía al usuario.</p>
             </article>
           </div>
         </div>
@@ -250,22 +299,22 @@
     </section>
 
     <!-- ====================================================================
-         SLIDE 05 · ARQUITECTURA DE 4 CAPAS + CÓDIGO EN LUPA FFI/ISOLATE
+         SLIDE 05 · ARQUITECTURA DE 4 CAPAS
          ==================================================================== -->
-    <section class="slide" data-slide="5" aria-label="Arquitectura de 4 Capas y FFI">
+    <section class="slide" data-slide="5" aria-label="Arquitectura de 4 Capas">
       <div class="slide-inner">
         <header class="slide-head slide-head--row anim-in">
           <div>
-            <span class="eyebrow eyebrow--blue">ARQUITECTURA DEL SISTEMA · CÓDIGO EN LUPA</span>
-            <h2 class="slide-title">Arquitectura de 4 Capas y Puente <span class="mono">dart:ffi</span> + Isolate</h2>
+            <span class="eyebrow eyebrow--blue">ARQUITECTURA DEL SISTEMA</span>
+            <h2 class="slide-title">Arquitectura de 4 Capas para fluidez total sin internet</h2>
           </div>
           <div class="bigo-group">
-            <span class="bigo-badge bigo-badge--blue">Despacho FFI O(1)</span>
-            <span class="bigo-badge">Copia polilínea O(L)</span>
+            <span class="bigo-badge bigo-badge--blue bigo-badge--sans">Ejecución 100 % local</span>
+            <span class="bigo-badge bigo-badge--sans">Render GPU 60 FPS</span>
           </div>
         </header>
 
-        <div class="code-stage code-stage--with-top">
+        <div class="arch-stage">
           <div class="arch-strip anim-in" aria-label="Flujo de 4 capas de PunoMaps">
             <div class="arch-node">
               <div class="arch-node__top">
@@ -273,11 +322,11 @@
                 <span class="arch-node__layer">Capa 1 · Datos</span>
               </div>
               <strong>Cartografía Offline</strong>
-              <span>Binario <code class="mono">.prv2</code> CSR + <code class="mono">.pmtiles</code></span>
+              <span>Red vial, nombres y relieve guardados localmente</span>
             </div>
 
             <svg class="arch-arrow" viewBox="0 0 28 18" aria-hidden="true">
-              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#0F4C81" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
 
             <div class="arch-node">
@@ -286,11 +335,11 @@
                 <span class="arch-node__layer">Capa 2 · Núcleo</span>
               </div>
               <strong>Motor C++20</strong>
-              <span><code class="mono">enrutador_puno.dll / .so</code></span>
+              <span>Ruteo, bloqueos, reparto y buscador propio</span>
             </div>
 
             <svg class="arch-arrow" viewBox="0 0 28 18" aria-hidden="true">
-              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
 
             <div class="arch-node">
@@ -298,12 +347,12 @@
                 <img src="./assets/logos/flutter.svg" alt="">
                 <span class="arch-node__layer">Capa 3 · Puente</span>
               </div>
-              <strong>dart:ffi + Isolate</strong>
-              <span>Worker persistente en hilo propio</span>
+              <strong>Hilo en segundo plano</strong>
+              <span>Cálculo aislado para no congelar la pantalla</span>
             </div>
 
             <svg class="arch-arrow" viewBox="0 0 28 18" aria-hidden="true">
-              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path class="svg-draw" d="M2 9 L24 9 M18 3 L24 9 L18 15" fill="none" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
 
             <div class="arch-node">
@@ -312,49 +361,66 @@
                 <span class="arch-node__layer">Capa 4 · UI GPU</span>
               </div>
               <strong>Flutter + MapLibre</strong>
-              <span>60 FPS · Modo claro y oscuro</span>
+              <span>Mapa vectorial a 60 FPS en modo claro y oscuro</span>
             </div>
           </div>
 
-          <div class="code-lupa code-lupa--compact anim-in">
-            <div class="code-lupa__bar">
-              <span class="code-lupa__dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="code-lupa__path">native_engine/include/ffi_bridge.h  ·  flutter_app/lib/core/engine/routing_isolate.dart</span>
-              <span class="code-lupa__lang">C ABI + Dart</span>
-            </div>
-            <pre><code><span class="cc">// Contrato C ABI v2 (sin JNI, punteros tipados directos)</span>
-<span class="ck">extern</span> <span class="cs">"C"</span> FFI_EXPORT <span class="ct">int32_t</span> <span class="cf">motor_calcular_ruta_proyectada</span>(
-    <span class="ct">void</span>* ptr, <span class="ck">const</span> <span class="ct">MotorStopPoint</span>* origin, <span class="ck">const</span> <span class="ct">MotorStopPoint</span>* deliveries,
-    <span class="ct">int32_t</span> num_deliveries, <span class="ct">int32_t</span> mode_mask, <span class="ct">bool</span> optimize_time,
-    <span class="ct">double</span>* out_poly_lat, <span class="ct">double</span>* out_poly_lon, <span class="ct">int32_t</span> cap_poly,
-    <span class="ct">MotorRouteStats</span>* out_stats);
-<span class="cc">// Despacho asíncrono en Worker Isolate persistente (Dart)</span>
-<span class="ck">case</span> <span class="cs">'calcularRutaProyectada'</span>:
-  <span class="ck">final</span> rr = engine.<span class="cf">calcularRutaProyectada</span>(origin: origin, deliveries: dels,
-      modeMask: args[<span class="cs">'mask'</span>] <span class="ck">as</span> <span class="ct">int</span>, optimizeTime: args[<span class="cs">'optimizeTime'</span>] <span class="ck">as</span> <span class="ct">bool</span>);
-  hostPort.<span class="cf">send</span>([id, <span class="ck">true</span>, {<span class="cs">'poly'</span>: flatPoly, <span class="cs">'dist'</span>: rr.distanciaTotal, <span class="cs">'us'</span>: rr.tiempoCalculoUs}]);</code></pre>
+          <div class="query-flow-box anim-in">
+            <span class="card-tag">CICLO DE VIDA DE UNA CONSULTA OFFLINE (SIN CONGELAR LA PANTALLA)</span>
+            <svg viewBox="0 0 920 124" role="img" aria-label="Flujo de una consulta real desde toque o GPS hacia enganche espacial, cálculo en segundo plano en motor C++20 y dibujo vectorial en MapLibre">
+              <title>Ciclo de vida de una consulta offline en PunoMaps</title>
+              <!-- Paso 1 -->
+              <rect x="8" y="18" width="196" height="86" rx="12" fill="#EFF6FF" stroke="#0F4C81" stroke-width="1.6"/>
+              <text x="24" y="42" fill="#0F4C81" font-size="11" font-weight="800">PASO 1 · ENTRADA</text>
+              <text x="24" y="64" fill="#0F172A" font-size="13.5" font-weight="800">Toque en mapa / GPS</text>
+              <text x="24" y="86" fill="#475569" font-size="11.5">Ubicación local del usuario</text>
+
+              <path class="svg-draw" data-draw-delay="0.18" data-draw-duration="0.45" d="M204 61 L244 61 M236 54 L244 61 L236 68" fill="none" stroke="#0F4C81" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- Paso 2 -->
+              <rect x="246" y="18" width="196" height="86" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="1.6"/>
+              <text x="262" y="42" fill="#047857" font-size="11" font-weight="800">PASO 2 · ENGANCHE</text>
+              <text x="262" y="64" fill="#0F172A" font-size="13.5" font-weight="800">Índice STR R-Tree</text>
+              <text x="262" y="86" fill="#475569" font-size="11.5">Ubica la cuadra exacta</text>
+
+              <path class="svg-draw" data-draw-delay="0.36" data-draw-duration="0.45" d="M442 61 L482 61 M474 54 L482 61 L474 68" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- Paso 3 -->
+              <rect x="484" y="18" width="196" height="86" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6"/>
+              <text x="500" y="42" fill="#B45309" font-size="11" font-weight="800">PASO 3 · MOTOR C++20</text>
+              <text x="500" y="64" fill="#0F172A" font-size="13.5" font-weight="800">Cálculo en segundo plano</text>
+              <text x="500" y="86" fill="#475569" font-size="11.5">Rutas, desvíos o entregas</text>
+
+              <path class="svg-draw" data-draw-delay="0.54" data-draw-duration="0.45" d="M680 61 L720 61 M712 54 L720 61 L712 68" fill="none" stroke="#D97706" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- Paso 4 -->
+              <rect x="722" y="18" width="190" height="86" rx="12" fill="#EFF6FF" stroke="#0F4C81" stroke-width="1.6"/>
+              <text x="738" y="42" fill="#0F4C81" font-size="11" font-weight="800">PASO 4 · MAPA GPU</text>
+              <text x="738" y="64" fill="#0F172A" font-size="13.5" font-weight="800">MapLibre 60 FPS</text>
+              <text x="738" y="86" fill="#475569" font-size="11.5">Ruta y tiempo al instante</text>
+            </svg>
           </div>
 
           <div class="explain-grid">
             <article class="explain-card anim-in">
-              <span class="num-badge">①</span>
+              <span class="num-badge num-badge--blue">1</span>
               <div>
-                <h3>ABI C estable sin JNI</h3>
-                <p>Dart invoca símbolos nativos directamente en memoria sin serialización JSON ni latencia de canales de plataforma.</p>
+                <h3>Comunicación nativa directa</h3>
+                <p>La interfaz se comunica directo con el motor C++20 en memoria local, sin conversiones lentas ni pasos intermedios innecesarios.</p>
               </div>
             </article>
             <article class="explain-card anim-in">
-              <span class="num-badge">②</span>
+              <span class="num-badge">2</span>
               <div>
-                <h3>Isolate persistente a 60 FPS</h3>
-                <p>El grafo CSR vive cargado una sola vez en el hilo trabajador; la UI nunca se congela al recalcular rutas o desvíos.</p>
+                <h3>Interfaz fluida sin congelamientos</h3>
+                <p>La red vial se carga una sola vez en segundo plano; la pantalla sigue respondiendo suavemente mientras se recalculan desvíos.</p>
               </div>
             </article>
             <article class="explain-card anim-in">
-              <span class="num-badge">③</span>
+              <span class="num-badge num-badge--blue">3</span>
               <div>
-                <h3>Copia lineal de polilínea</h3>
-                <p>Las coordenadas proyectadas y telemetría se devuelven en arreglos planos tipados listos para las capas GPU MapLibre.</p>
+                <h3>Dibujo vectorial en tiempo real</h3>
+                <p>Las coordenadas de la ruta regresan listas para pintarse con nitidez sobre el mapa GPU en cualquier nivel de zoom.</p>
               </div>
             </article>
           </div>
@@ -363,13 +429,83 @@
     </section>
 
     <!-- ====================================================================
-         SLIDE 06 · DÍGRAFO CSR COMPACTO, KOSARAJU SCC Y BLOQUEOS O(1)
+         SLIDE 06 · CUADRO DE ALGORITMOS (UNIDAD I Y UNIDAD II)
          ==================================================================== -->
-    <section class="slide" data-slide="6" aria-label="Dígrafo CSR, Kosaraju SCC y Bloqueos O(1)">
+    <section class="slide" data-slide="6" data-anim="algo-matrix" aria-label="Mapa Algorítmico: Unidad I y Unidad II">
       <div class="slide-inner">
         <header class="slide-head slide-head--row anim-in">
           <div>
-            <span class="eyebrow">UNIDAD II · ESTRUCTURAS DE GRAFOS COMPACTAS</span>
+            <span class="eyebrow">ARQUITECTURA ALGORÍTMICA · UNIDAD I Y II</span>
+            <h2 class="slide-title">Algoritmos elegidos y su impacto real en PunoMaps</h2>
+          </div>
+          <div class="bigo-group">
+            <span class="bigo-badge bigo-badge--sans">4 pilares Unidad II ★</span>
+            <span class="bigo-badge bigo-badge--blue bigo-badge--sans">2 bases Unidad I</span>
+          </div>
+        </header>
+
+        <div class="table-wrapper anim-in" tabindex="0" role="region" aria-labelledby="algo-caption">
+          <table class="algo-table">
+            <caption id="algo-caption" class="visually-hidden">Cuadro resumen de algoritmos de Unidad II y Unidad I usados en PunoMaps, por qué se eligieron y cómo ayudan a la aplicación</caption>
+            <thead>
+              <tr>
+                <th scope="col">Algoritmo / Estructura</th>
+                <th scope="col">Unidad</th>
+                <th scope="col">¿Por qué se eligió?</th>
+                <th scope="col">¿Cómo ayuda a PunoMaps?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="algo-row--u2">
+                <th scope="row">Dígrafo CSR + Kosaraju SCC + Máscara de bloqueos</th>
+                <td><span class="unit-pill unit-pill--u2">★ Unidad II</span></td>
+                <td>Las listas clásicas consumen demasiada RAM y las calles desconectadas generan rutas fallidas.</td>
+                <td>Carga toda la región en milisegundos con mínimo consumo de memoria, elimina zonas aisladas y cierra calles al instante.</td>
+              </tr>
+              <tr class="algo-row--u2">
+                <th scope="row">STR R-Tree (Índice Espacial)</th>
+                <td><span class="unit-pill unit-pill--u2">★ Unidad II</span></td>
+                <td>Revisar todas las calles una por una en cada toque o lectura GPS sería demasiado lento.</td>
+                <td>Engancha cualquier toque en el mapa o lectura GPS sobre la cuadra exacta al instante.</td>
+              </tr>
+              <tr class="algo-row--u2">
+                <th scope="row">Simulated Annealing + 2-opt / Or-opt</th>
+                <td><span class="unit-pill unit-pill--u2">★ Unidad II</span></td>
+                <td>Un ordenamiento voraz simple deja cruces ineficientes al planificar decenas de entregas reales.</td>
+                <td>Reduce la distancia total del reparto sin cruces, respeta sentidos únicos y añade retorno automático al origen.</td>
+              </tr>
+              <tr class="algo-row--u2">
+                <th scope="row">Filtro de Bloom + Árbol B+</th>
+                <td><span class="unit-pill unit-pill--u2">★ Unidad II</span></td>
+                <td>Recorrer miles de calles y lugares linealmente haría lento el autocompletado al escribir sin red.</td>
+                <td>Descarta búsquedas inexistentes al instante y recorre coincidencias por prefijo en pocos saltos ordenados.</td>
+              </tr>
+              <tr class="algo-row--u1">
+                <th scope="row">Dijkstra Min-Heap + Pendiente Positiva</th>
+                <td><span class="unit-pill unit-pill--u1">Unidad I</span></td>
+                <td>La versión cuadrática clásica es demasiado lenta para recalcular desvíos en vivo en ciudad.</td>
+                <td>Encuentra caminos mínimos mucho más rápido, respetando sentidos únicos y las subidas del Altiplano.</td>
+              </tr>
+              <tr class="algo-row--u1">
+                <th scope="row">Damerau-Levenshtein (PD) + TSP Voraz</th>
+                <td><span class="unit-pill unit-pill--u1">Unidad I</span></td>
+                <td>Los conductores cometen errores al escribir y el reparto necesita un punto de partida medible.</td>
+                <td>Corrige errores tipográficos priorizando lugares cercanos e inicializa el optimizador de entregas.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SLIDE 07 · DÍGRAFO CSR, KOSARAJU SCC Y BLOQUEOS O(1)
+         ==================================================================== -->
+    <section class="slide" data-slide="7" aria-label="Dígrafo CSR, Kosaraju SCC y Bloqueos O(1)">
+      <div class="slide-inner">
+        <header class="slide-head slide-head--row anim-in">
+          <div>
+            <span class="eyebrow">UNIDAD II · ESTRUCTURA DE DATOS</span>
             <h2 class="slide-title">Dígrafo CSR Compacto, Kosaraju SCC y Bloqueos <span class="mono">O(1)</span></h2>
           </div>
           <div class="bigo-group">
@@ -379,125 +515,127 @@
           </div>
         </header>
 
-        <div class="code-stage">
-          <div class="csr-layout">
-            <div class="visual-panel">
-              <div class="kpi-row anim-in">
-                <div class="kpi-box">
-                  <strong class="mono" data-count-to="58409">58,409</strong>
-                  <span>nodos en Puno (<span class="mono">44.4 ms</span>)</span>
-                </div>
-                <div class="kpi-box">
-                  <strong class="mono accent-blue" data-count-to="58089">58,089</strong>
-                  <span>SCC principal (<span class="mono">99.45 %</span>)</span>
-                </div>
-                <div class="kpi-box">
-                  <strong class="mono accent-amber" data-count-to="113.8" data-decimals="1" data-suffix=" B">113.8 B</strong>
-                  <span>por nodo (<span class="mono">3M ≈ 326 MB</span>)</span>
-                </div>
-              </div>
-
-              <div class="diagram-box anim-in">
-                <span class="card-tag">MEMORIA CONTIGUA CSR + BITSET 64-BIT</span>
-                <svg viewBox="0 0 460 152" role="img" aria-label="Diagrama de arreglos contiguos head_out, edges_out y bitset de bloqueos O(1)">
-                  <title>Arreglos CSR head_out, edges_out y bitset de bloqueos</title>
-                  <text x="8" y="18" fill="#9fb0c7" font-size="11" font-family="Consolas, monospace">head_out_[u]</text>
-                  <rect x="8" y="24" width="52" height="24" rx="5" fill="#172438" stroke="#38bdf8"/>
-                  <rect x="64" y="24" width="52" height="24" rx="5" fill="#133128" stroke="#4ade80" stroke-width="1.8"/>
-                  <rect x="120" y="24" width="52" height="24" rx="5" fill="#172438" stroke="#38bdf8"/>
-                  <rect x="176" y="24" width="52" height="24" rx="5" fill="#172438" stroke="#334155"/>
-                  <text x="26" y="40" fill="#9fb0c7" font-size="11" font-family="Consolas, monospace">0</text>
-                  <text x="82" y="40" fill="#4ade80" font-size="11" font-weight="700" font-family="Consolas, monospace">3</text>
-                  <text x="138" y="40" fill="#38bdf8" font-size="11" font-family="Consolas, monospace">6</text>
-                  <text x="194" y="40" fill="#9fb0c7" font-size="11" font-family="Consolas, monospace">9</text>
-
-                  <path class="svg-draw" d="M90 48 L90 70 L175 70 L175 84" fill="none" stroke="#4ade80" stroke-width="2"/>
-                  <path class="svg-draw" d="M146 48 L146 64 L322 64 L322 84" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3"/>
-
-                  <text x="8" y="80" fill="#9fb0c7" font-size="11" font-family="Consolas, monospace">edges_out_ (24 B c/u)</text>
-                  <rect x="160" y="84" width="52" height="26" rx="5" fill="#133128" stroke="#4ade80"/>
-                  <rect x="216" y="84" width="52" height="26" rx="5" fill="#133128" stroke="#4ade80"/>
-                  <rect x="272" y="84" width="52" height="26" rx="5" fill="#3b1622" stroke="#ff4d6d" stroke-width="1.8"/>
-                  <rect x="332" y="84" width="118" height="26" rx="5" fill="#111a27" stroke="#334155"/>
-                  <text x="172" y="101" fill="#e2e8f0" font-size="10.5" font-family="Consolas, monospace">e=3</text>
-                  <text x="228" y="101" fill="#e2e8f0" font-size="10.5" font-family="Consolas, monospace">e=4</text>
-                  <text x="284" y="101" fill="#fda4af" font-size="10.5" font-weight="700" font-family="Consolas, monospace">e=5</text>
-                  <text x="344" y="101" fill="#64748b" font-size="10" font-family="Consolas, monospace">Kosaraju 0/441</text>
-
-                  <text x="8" y="137" fill="#9fb0c7" font-size="10.5" font-family="Consolas, monospace">edge_blocked_bits_[e&gt;&gt;6]</text>
-                  <rect x="180" y="122" width="24" height="20" rx="4" fill="#172438" stroke="#334155"/>
-                  <rect x="208" y="122" width="24" height="20" rx="4" fill="#172438" stroke="#334155"/>
-                  <rect x="236" y="122" width="24" height="20" rx="4" fill="#3b1622" stroke="#ff4d6d"/>
-                  <rect x="264" y="122" width="24" height="20" rx="4" fill="#172438" stroke="#334155"/>
-                  <text x="188" y="136" fill="#9fb0c7" font-size="10.5" font-family="Consolas, monospace">0</text>
-                  <text x="216" y="136" fill="#9fb0c7" font-size="10.5" font-family="Consolas, monospace">0</text>
-                  <text x="244" y="136" fill="#ff4d6d" font-size="10.5" font-weight="800" font-family="Consolas, monospace">1</text>
-                  <text x="272" y="136" fill="#9fb0c7" font-size="10.5" font-family="Consolas, monospace">0</text>
-                  <text x="300" y="136" fill="#4ade80" font-size="10.5" font-weight="700" font-family="Consolas, monospace">Cerrada en O(1)</text>
-                </svg>
-              </div>
-            </div>
-
+        <div class="pseudo-split">
+          <div class="pseudo-left">
             <div class="code-lupa code-lupa--compact anim-in">
               <div class="code-lupa__bar">
                 <span class="code-lupa__dots" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span class="code-lupa__path">native_engine/core/include/routing_core/types.hpp · graph_csr.hpp</span>
-                <span class="code-lupa__lang">C++20</span>
+                <span class="code-lupa__path">Grafo CSR y Bloqueos O(1)</span>
+                <span class="code-lupa__lang">Pseudocódigo</span>
               </div>
-              <pre><code><span class="ck">struct</span> <span class="ct">EdgeCSR</span> {
-    <span class="ct">NodeId</span> target;  <span class="ct">EdgeId</span> base_edge_id;
-    <span class="ct">float</span> distance_m, travel_time_s;
-    <span class="ct">NameId</span> name_id; <span class="ct">int16_t</span> delta_z_dm; <span class="ct">uint16_t</span> flags;
-};
-<span class="ck">static_assert</span>(<span class="ck">sizeof</span>(<span class="ct">EdgeCSR</span>) == <span class="cn">24</span>, <span class="cs">"EdgeCSR debe medir 24 bytes"</span>);
-<span class="cc">// Recorrido contiguo L1/L2 + bitset O(1)</span>
-<span class="ck">for</span> (<span class="ct">uint32_t</span> i = head_out_[u]; i &lt; head_out_[u + <span class="cn">1</span>]; ++i)
-    <span class="cf">fn</span>(edges_out_[i]);
-<span class="ct">bool</span> <span class="cf">isEdgeBlocked</span>(<span class="ct">EdgeId</span> e) <span class="ck">const</span> {
-    <span class="ck">return</span> (edge_blocked_bits_[e &gt;&gt; <span class="cn">6</span>] &gt;&gt; (e &amp; <span class="cn">63</span>)) &amp; <span class="cn">1ull</span>;
-}</code></pre>
+              <pre><code><span class="ck">ESTRUCTURA</span> <span class="ct">AristaCSR</span> (<span class="cn">24</span> bytes contiguos):
+    destino, id_arista, distancia_m, tiempo_s, nombre, pendiente_dz, flags
+
+<span class="ck">FUNCION</span> <span class="cf">RecorrerVecinos</span>(nodo u):
+    <span class="ck">PARA</span> i <span class="ck">DESDE</span> inicio_saliente[u] <span class="ck">HASTA</span> inicio_saliente[u + <span class="cn">1</span>] - <span class="cn">1</span>:
+        arista ← aristas_salientes[i]
+        <span class="ck">SI NO</span> <span class="cf">EstaBloqueada</span>(arista.id_arista) <span class="ck">ENTONCES</span>
+            <span class="cf">Procesar</span>(arista)
+
+<span class="ck">FUNCION</span> <span class="cf">EstaBloqueada</span>(id_arista):
+    <span class="ck">RETORNAR</span> <span class="cf">bit_en</span>(bloqueos_64bit[id_arista / <span class="cn">64</span>], id_arista <span class="ck">mod</span> <span class="cn">64</span>) == <span class="cn">1</span></code></pre>
+            </div>
+
+            <div class="kpi-row anim-in">
+              <div class="kpi-box">
+                <strong class="mono" data-count-to="58409">58,409</strong>
+                <span>nodos en Puno (<span class="mono">44.4 ms</span>)</span>
+              </div>
+              <div class="kpi-box">
+                <strong class="mono accent-blue" data-count-to="58089">58,089</strong>
+                <span>SCC principal (<span class="mono">99.45 %</span> · <span class="mono">0/441</span>)</span>
+              </div>
+              <div class="kpi-box">
+                <strong class="mono accent-amber" data-count-to="113.8" data-decimals="1" data-suffix=" B">113.8 B</strong>
+                <span>por nodo (<span class="mono">3M ≈ 326 MB</span>)</span>
+              </div>
+            </div>
+
+            <div class="diagram-box diagram-box--compact anim-in">
+              <span class="card-tag">MEMORIA CONTIGUA CSR + MÁSCARA DE BLOQUEOS</span>
+              <svg viewBox="0 0 460 120" role="img" aria-label="Diagrama de arreglos contiguos inicio_saliente, aristas_salientes y máscara de bloqueos O(1)">
+                <title>Arreglos contiguos CSR y máscara de bloqueos</title>
+                <text x="6" y="15" fill="#475569" font-size="10.5" font-weight="700" font-family="Consolas, monospace">inicio_saliente[u]</text>
+                <rect x="6" y="21" width="48" height="22" rx="5" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <rect x="58" y="21" width="48" height="22" rx="5" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>
+                <rect x="110" y="21" width="48" height="22" rx="5" fill="#EFF6FF" stroke="#0F4C81"/>
+                <rect x="162" y="21" width="48" height="22" rx="5" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <text x="25" y="36" fill="#475569" font-size="10.5" font-family="Consolas, monospace">0</text>
+                <text x="77" y="36" fill="#047857" font-size="10.5" font-weight="800" font-family="Consolas, monospace">3</text>
+                <text x="129" y="36" fill="#0F4C81" font-size="10.5" font-family="Consolas, monospace">6</text>
+                <text x="181" y="36" fill="#475569" font-size="10.5" font-family="Consolas, monospace">9</text>
+
+                <path class="svg-draw" d="M82 43 L82 57 L166 57 L166 66" fill="none" stroke="#059669" stroke-width="2"/>
+                <path class="svg-draw" d="M134 43 L134 53 L308 53 L308 66" fill="none" stroke="#0F4C81" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+                <text x="6" y="81" fill="#475569" font-size="10.5" font-weight="700" font-family="Consolas, monospace">aristas (24 B)</text>
+                <rect x="150" y="66" width="50" height="23" rx="5" fill="#ECFDF5" stroke="#059669"/>
+                <rect x="204" y="66" width="50" height="23" rx="5" fill="#ECFDF5" stroke="#059669"/>
+                <rect x="258" y="66" width="50" height="23" rx="5" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.8"/>
+                <rect x="314" y="66" width="138" height="23" rx="5" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <text x="163" y="81" fill="#0F172A" font-size="10" font-weight="700" font-family="Consolas, monospace">e=3</text>
+                <text x="217" y="81" fill="#0F172A" font-size="10" font-weight="700" font-family="Consolas, monospace">e=4</text>
+                <text x="271" y="81" fill="#DC2626" font-size="10" font-weight="800" font-family="Consolas, monospace">e=5</text>
+                <text x="326" y="81" fill="#64748B" font-size="9.5" font-family="Consolas, monospace">Kosaraju 99.45 %</text>
+
+                <text x="6" y="111" fill="#475569" font-size="10" font-weight="700" font-family="Consolas, monospace">bloqueos_64bit</text>
+                <rect x="150" y="96" width="24" height="19" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <rect x="178" y="96" width="24" height="19" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <rect x="206" y="96" width="24" height="19" rx="4" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.6"/>
+                <rect x="234" y="96" width="24" height="19" rx="4" fill="#F8FAFC" stroke="#CBD5E1"/>
+                <text x="159" y="109" fill="#64748B" font-size="10" font-family="Consolas, monospace">0</text>
+                <text x="187" y="109" fill="#64748B" font-size="10" font-family="Consolas, monospace">0</text>
+                <text x="215" y="109" fill="#DC2626" font-size="10" font-weight="800" font-family="Consolas, monospace">1</text>
+                <text x="243" y="109" fill="#64748B" font-size="10" font-family="Consolas, monospace">0</text>
+                <text x="270" y="109" fill="#047857" font-size="10" font-weight="700" font-family="Consolas, monospace">Calle cerrada en O(1)</text>
+              </svg>
             </div>
           </div>
 
-          <div class="explain-grid">
-            <article class="explain-card anim-in">
-              <span class="num-badge">①</span>
+          <aside class="explain-sheet anim-in" aria-label="Explicación del algoritmo CSR y bloqueos">
+            <h3 class="explain-sheet__title">¿Cómo funciona?</h3>
+
+            <div class="explain-step explain-step--entry">
+              <span class="explain-step__num">1</span>
               <div>
-                <h3>Contigüidad en caché L1/L2</h3>
-                <p>Cada <code class="mono">EdgeCSR</code> mide exactamente 24 bytes en memoria lineal, escalando a 3,000,000 nodos en ~326 MB.</p>
+                <h3>Qué recibe (Entrada)</h3>
+                <p>Una esquina actual del mapa (<span class="mono">nodo u</span>) que el motor está evaluando y el identificador único de cada calle que sale de ella.</p>
               </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">②</span>
+            </div>
+
+            <div class="explain-step explain-step--process">
+              <span class="explain-step__num">2</span>
               <div>
-                <h3>Kosaraju SCC vehicular</h3>
-                <p>Dos DFS iterativos (<code class="mono">head_out_</code> y <code class="mono">head_in_</code>) aíslan el 99.45 % conexo y eliminan 0/441 fallos en Azángaro.</p>
+                <h3>Cómo lo procesa (Paso a paso)</h3>
+                <p>Lee de corrido las calles vecinas guardadas juntas en memoria y revisa en un solo paso si alguna figura cerrada en la máscara de bloqueos. Las calles bloqueadas se saltan sin tocar el mapa original.</p>
               </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">③</span>
+            </div>
+
+            <div class="explain-step explain-step--output">
+              <span class="explain-step__num">3</span>
               <div>
-                <h3>Bloqueo dinámico en O(1)</h3>
-                <p>El bitset de 64 bits (<code class="mono">e &gt;&gt; 6</code>) cierra o reabre calles al instante sin reconstruir el grafo base.</p>
+                <h3>Qué devuelve (Salida)</h3>
+                <p>Únicamente las calles transitables y conectadas dentro de la red principal, permitiendo recalcular desvíos al instante.</p>
               </div>
-            </article>
-          </div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         SLIDE 07 · DIJKSTRA MIN-HEAP (UNIDAD I — VISUAL + CAPTURA REAL)
+         SLIDE 08 · DIJKSTRA MIN-HEAP (UNIDAD I)
          ==================================================================== -->
-    <section class="slide" data-slide="7" aria-label="Caminos Mínimos: Dijkstra Min-Heap">
+    <section class="slide" data-slide="8" data-anim="dijkstra-detour" aria-label="Caminos Mínimos: Dijkstra Min-Heap">
       <div class="slide-inner">
         <header class="slide-head slide-head--row anim-in">
           <div>
             <span class="eyebrow">UNIDAD I · CAMINOS MÍNIMOS CON PESOS POSITIVOS</span>
-            <h2 class="slide-title">Dijkstra Min-Heap: velocidad y desvíos ante bloqueos</h2>
+            <h2 class="slide-title">Dijkstra Min-Heap: velocidad, pendiente y desvíos en vivo</h2>
           </div>
           <div class="bigo-group">
             <span class="bigo-badge">O((V + E) log V)</span>
+            <span class="bigo-badge bigo-badge--blue">Pesos w &gt; 0</span>
             <span class="bigo-badge bigo-badge--amber">10.35× más rápido</span>
           </div>
         </header>
@@ -533,42 +671,42 @@
 
             <div class="diagram-box anim-in">
               <span class="card-tag">DESVÍO DINÁMICO · FERIA SABATINA (AV. SIMÓN BOLÍVAR)</span>
-              <svg viewBox="0 0 460 150" role="img" aria-label="Animación de bloqueo vial en rojo y desvío automático en verde por Dijkstra Min-Heap">
+              <svg viewBox="0 0 460 144" role="img" aria-label="Animación de bloqueo vial en rojo y desvío automático en verde por Dijkstra Min-Heap">
                 <title>Desvío automático ante bloqueo en Av. Simón Bolívar</title>
-                <g stroke="#223047" stroke-width="4" stroke-linecap="round">
-                  <line x1="36" y1="36" x2="424" y2="36"/>
-                  <line x1="36" y1="78" x2="424" y2="78"/>
-                  <line x1="36" y1="120" x2="424" y2="120"/>
-                  <line x1="90" y1="20" x2="90" y2="134"/>
-                  <line x1="230" y1="20" x2="230" y2="134"/>
-                  <line x1="370" y1="20" x2="370" y2="134"/>
+                <g stroke="#CBD5E1" stroke-width="4" stroke-linecap="round">
+                  <line x1="36" y1="34" x2="424" y2="34"/>
+                  <line x1="36" y1="76" x2="424" y2="76"/>
+                  <line x1="36" y1="118" x2="424" y2="118"/>
+                  <line x1="90" y1="18" x2="90" y2="132"/>
+                  <line x1="230" y1="18" x2="230" y2="132"/>
+                  <line x1="370" y1="18" x2="370" y2="132"/>
                 </g>
 
                 <!-- Tramo cerrado en rojo -->
-                <path class="svg-draw" data-draw-delay="0.15" data-draw-duration="0.55" d="M90 78 L370 78" fill="none" stroke="#ff4d6d" stroke-width="6" stroke-dasharray="10 6" stroke-linecap="round"/>
+                <path class="svg-draw" data-draw-delay="0.15" data-draw-duration="0.55" d="M90 76 L370 76" fill="none" stroke="#DC2626" stroke-width="6" stroke-dasharray="10 6" stroke-linecap="round"/>
 
                 <!-- Desvío verde óptimo -->
-                <path class="svg-draw" data-draw-delay="0.45" data-draw-duration="0.85" d="M46 78 L90 78 L90 36 L370 36 L370 78 L414 78" fill="none" stroke="#4ade80" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="svg-draw" data-draw-delay="0.45" data-draw-duration="0.85" d="M46 76 L90 76 L90 34 L370 34 L370 76 L414 76" fill="none" stroke="#059669" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 
                 <!-- Símbolo de bloqueo -->
                 <g class="svg-block-badge">
-                  <circle cx="230" cy="78" r="14" fill="#7f1d1d" stroke="#ff4d6d" stroke-width="2.5"/>
-                  <path d="M224 72 L236 84 M236 72 L224 84" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="230" cy="76" r="14" fill="#FEF2F2" stroke="#DC2626" stroke-width="2.5"/>
+                  <path d="M224 70 L236 82 M236 70 L224 82" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round"/>
                 </g>
 
-                <circle cx="46" cy="78" r="8" fill="#2e7df6" stroke="#ffffff" stroke-width="2.5"/>
-                <circle cx="414" cy="78" r="8" fill="#3bb273" stroke="#ffffff" stroke-width="2.5"/>
-                <text x="32" y="102" fill="#e2e8f0" font-size="11" font-weight="700">UNAP</text>
-                <text x="372" y="102" fill="#e2e8f0" font-size="11" font-weight="700">Terminal</text>
-                <text x="158" y="25" fill="#4ade80" font-size="11" font-weight="700">Desvío Costanera · 5 min (2.88 km)</text>
-                <text x="155" y="112" fill="#fda4af" font-size="10.5" font-weight="700">Av. Simón Bolívar bloqueada (bitset O(1))</text>
+                <circle cx="46" cy="76" r="8" fill="#0F4C81" stroke="#FFFFFF" stroke-width="2.5"/>
+                <circle cx="414" cy="76" r="8" fill="#059669" stroke="#FFFFFF" stroke-width="2.5"/>
+                <text x="30" y="102" fill="#0F172A" font-size="11" font-weight="800">UNAP</text>
+                <text x="372" y="102" fill="#0F172A" font-size="11" font-weight="800">Terminal</text>
+                <text x="148" y="22" fill="#047857" font-size="11" font-weight="800">Desvío Costanera · 5 min (2.88 km)</text>
+                <text x="150" y="110" fill="#DC2626" font-size="10.5" font-weight="700">Av. Simón Bolívar cerrada (bloqueo O(1))</text>
               </svg>
             </div>
 
             <div class="chip-row anim-in">
-              <span class="mini-chip mini-chip--green">Etiquetas legibles sobre la ruta</span>
-              <span class="mini-chip mini-chip--blue">Respeto estricto de oneway</span>
-              <span class="mini-chip">Pendiente positiva w(e) &gt; 0</span>
+              <span class="mini-chip mini-chip--green">Reinicio rápido en O(1) entre consultas</span>
+              <span class="mini-chip mini-chip--blue">Min-Heap con descarte inteligente</span>
+              <span class="mini-chip">Pendiente positiva del Altiplano (w &gt; 0)</span>
             </div>
           </div>
 
@@ -578,81 +716,14 @@
                 <img src="./assets/screenshots/03_ruta_desvio_bloqueo.png" alt="Captura real de ruta UNAP a Terminal con Av. Simón Bolívar bloqueada en rojo y desvío verde por Costanera">
               </div>
             </div>
-            <span class="phone-caption">Captura real · Desvío Feria Sabatina</span>
+            <span class="phone-caption">Desvío dinámico · Feria Sabatina</span>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         SLIDE 08 · CÓDIGO EN LUPA: DIJKSTRA MIN-HEAP + PENDIENTE POSITIVA
-         ==================================================================== -->
-    <section class="slide" data-slide="8" aria-label="Código en Lupa: Dijkstra Min-Heap">
-      <div class="slide-inner">
-        <header class="slide-head slide-head--row anim-in">
-          <div>
-            <span class="eyebrow">UNIDAD I · CÓDIGO EN LUPA PARA DEFENSA ORAL</span>
-            <h2 class="slide-title">Dijkstra Min-Heap + Pendiente Positiva</h2>
-          </div>
-          <div class="bigo-group">
-            <span class="bigo-badge">Tiempo O((V + E) log V)</span>
-            <span class="bigo-badge bigo-badge--blue">Reinicio seen_gen O(1)</span>
-          </div>
-        </header>
-
-        <div class="code-stage">
-          <div class="code-lupa anim-in">
-            <div class="code-lupa__bar">
-              <span class="code-lupa__dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="code-lupa__path">native_engine/core/src/routing_engine.cpp  ·  core/include/routing_core/types.hpp</span>
-              <span class="code-lupa__lang">C++20</span>
-            </div>
-            <pre><code><span class="ck">while</span> (!ctx.heap.<span class="cf">empty</span>()) {
-    <span class="ck">const auto</span> [d_cur, u] = ctx.<span class="cf">heapPop</span>();       <span class="cc">// Min-Heap binario O(log V)</span>
-    <span class="ck">if</span> (d_cur &gt; ctx.<span class="cf">getDist</span>(u)) <span class="ck">continue</span>;        <span class="cc">// seen_gen[u] == gen: O(1)</span>
-    g.<span class="cf">forEachOutgoing</span>(u, [&amp;](<span class="ck">const</span> <span class="ct">EdgeCSR</span>&amp; ed) {
-        <span class="ck">if</span> ((ed.flags &amp; mode_mask) != <span class="cn">0</span>) <span class="ck">return</span>;  <span class="cc">// respeta oneway y modo</span>
-        <span class="ck">if</span> (g.<span class="cf">isEdgeBlocked</span>(ed.base_edge_id)) <span class="ck">return</span>;
-        <span class="ct">float</span> w = <span class="cf">costo_arista_dijkstra</span>(ed.distance_m, ed.travel_time_s,
-                                        ed.delta_z_dm, optimize_time);
-        <span class="ct">float</span> nd = d_cur + w;                     <span class="cc">// factor &gt;= 0.88f =&gt; w &gt; 0</span>
-        <span class="ck">if</span> (nd &lt; ctx.<span class="cf">getDist</span>(ed.target)) {
-            ctx.<span class="cf">setDist</span>(ed.target, nd, u, ed.base_edge_id);
-            ctx.<span class="cf">heapPush</span>(nd, ed.target);
-        }
-    });
-}</code></pre>
-          </div>
-
-          <div class="explain-grid">
-            <article class="explain-card anim-in">
-              <span class="num-badge">①</span>
-              <div>
-                <h3>Reinicio O(1) sin <code class="mono">std::fill</code></h3>
-                <p>Incrementar <code class="mono">++gen</code> invalida todos los nodos previos en tiempo constante sin recorrer 58,409 entradas.</p>
-              </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">②</span>
-              <div>
-                <h3>Min-Heap con descarte perezoso</h3>
-                <p><code class="mono">if (d_cur &gt; getDist(u)) continue</code> ignora entradas obsoletas del montículo sin requerir <code class="mono">decrease-key</code>.</p>
-              </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">③</span>
-              <div>
-                <h3>Invariante <code class="mono">w(e) &gt; 0</code> con relieve</h3>
-                <p><code class="mono">costo_arista_dijkstra</code> penaliza subidas (<code class="mono">+2.5·slope</code>) y acota bajadas (<code class="mono">factor &gt;= 0.88</code>), garantizando optimalidad.</p>
-              </div>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         SLIDE 09 · MODO REPARTIDOR: TSP VORAZ VS SA + 2-OPT
+         SLIDE 09 · MODO REPARTIDOR: TSP VORAZ VS. SA + 2-OPT
          ==================================================================== -->
     <section class="slide" data-slide="9" aria-label="Modo Repartidor: TSP Voraz vs SA + 2-opt">
       <div class="slide-inner">
@@ -664,6 +735,7 @@
           <div class="bigo-group">
             <span class="bigo-badge">-9.61 % distancia</span>
             <span class="bigo-badge bigo-badge--blue">1.59 ms (30 paradas)</span>
+            <span class="bigo-badge bigo-badge--amber">O(I · M)</span>
           </div>
         </header>
 
@@ -698,42 +770,42 @@
 
             <div class="diagram-box anim-in">
               <span class="card-tag">DESENREDO DE CRUCES 2-OPT + RETORNO AUTOMÁTICO AL ORIGEN</span>
-              <svg viewBox="0 0 460 150" role="img" aria-label="Comparación visual entre recorrido TSP Voraz con cruces y recorrido limpio Simulated Annealing más 2-opt con retorno al origen">
+              <svg viewBox="0 0 460 144" role="img" aria-label="Comparación visual entre recorrido TSP Voraz con cruces y recorrido limpio Simulated Annealing más 2-opt con retorno al origen">
                 <title>TSP Voraz vs Simulated Annealing + 2-opt</title>
                 <!-- Lado izquierdo: Voraz con cruce -->
-                <text x="16" y="18" fill="#fbbf24" font-size="11" font-weight="700">TSP Voraz (cruces)</text>
-                <path class="svg-draw" data-draw-delay="0.15" data-draw-duration="0.7" d="M36 114 L152 44 L54 44 L168 114" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-dasharray="6 4"/>
-                <circle cx="36" cy="114" r="6" fill="#2e7df6" stroke="#fff" stroke-width="1.8"/>
-                <circle cx="54" cy="44" r="6" fill="#f59e0b"/>
-                <circle cx="152" cy="44" r="6" fill="#f59e0b"/>
-                <circle cx="168" cy="114" r="6" fill="#f59e0b"/>
-                <circle cx="102" cy="79" r="9" fill="rgba(255,77,109,0.22)" stroke="#ff4d6d" stroke-width="1.5"/>
+                <text x="16" y="18" fill="#B45309" font-size="11" font-weight="800">TSP Voraz (cruces)</text>
+                <path class="svg-draw" data-draw-delay="0.15" data-draw-duration="0.7" d="M36 112 L152 42 L54 42 L168 112" fill="none" stroke="#D97706" stroke-width="3.2" stroke-dasharray="6 4"/>
+                <circle cx="36" cy="112" r="6.5" fill="#0F4C81" stroke="#FFFFFF" stroke-width="2"/>
+                <circle cx="54" cy="42" r="6" fill="#D97706"/>
+                <circle cx="152" cy="42" r="6" fill="#D97706"/>
+                <circle cx="168" cy="112" r="6" fill="#D97706"/>
+                <circle cx="102" cy="77" r="10" fill="rgba(220,38,38,0.14)" stroke="#DC2626" stroke-width="1.8"/>
 
                 <!-- Flecha central -->
-                <path d="M198 78 L234 78 M226 70 L234 78 L226 86" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                <text x="195" y="64" fill="#38bdf8" font-size="10" font-weight="700" font-family="Consolas, monospace">2-opt</text>
+                <path d="M198 76 L234 76 M226 68 L234 76 L226 84" fill="none" stroke="#0F4C81" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <text x="196" y="61" fill="#0F4C81" font-size="10.5" font-weight="800" font-family="Consolas, monospace">2-opt</text>
 
-                <!-- Lado derecho: SA + 2-opt + retorno al origen -->
-                <text x="260" y="18" fill="#4ade80" font-size="11" font-weight="700">SA + 2-opt + Retorno</text>
-                <path class="svg-draw" data-draw-delay="0.35" data-draw-duration="0.8" d="M276 114 L294 44 L392 44 L410 114" fill="none" stroke="#4ade80" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
-                <path class="svg-draw" data-draw-delay="0.7" data-draw-duration="0.6" d="M410 114 L276 114" fill="none" stroke="#38bdf8" stroke-width="2.8" stroke-dasharray="6 5" stroke-linecap="round"/>
+                <!-- Lado derecho: SA + 2-opt + retorno -->
+                <text x="260" y="18" fill="#047857" font-size="11" font-weight="800">SA + 2-opt + Retorno</text>
+                <path class="svg-draw" data-draw-delay="0.35" data-draw-duration="0.8" d="M276 112 L294 42 L392 42 L410 112" fill="none" stroke="#059669" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="svg-draw" data-draw-delay="0.7" data-draw-duration="0.6" d="M410 112 L276 112" fill="none" stroke="#0F4C81" stroke-width="2.8" stroke-dasharray="6 5" stroke-linecap="round"/>
 
-                <circle cx="276" cy="114" r="7" fill="#2e7df6" stroke="#fff" stroke-width="2"/>
-                <circle cx="294" cy="44" r="7" fill="#3bb273" stroke="#fff" stroke-width="1.5"/>
-                <circle cx="392" cy="44" r="7" fill="#3bb273" stroke="#fff" stroke-width="1.5"/>
-                <circle cx="410" cy="114" r="7" fill="#3bb273" stroke="#fff" stroke-width="1.5"/>
+                <circle cx="276" cy="112" r="7.5" fill="#0F4C81" stroke="#FFFFFF" stroke-width="2"/>
+                <circle cx="294" cy="42" r="8" fill="#059669" stroke="#FFFFFF" stroke-width="1.8"/>
+                <circle cx="392" cy="42" r="8" fill="#059669" stroke="#FFFFFF" stroke-width="1.8"/>
+                <circle cx="410" cy="112" r="8" fill="#059669" stroke="#FFFFFF" stroke-width="1.8"/>
 
-                <text x="291" y="48" fill="#071018" font-size="9.5" font-weight="900">1</text>
-                <text x="389" y="48" fill="#071018" font-size="9.5" font-weight="900">2</text>
-                <text x="407" y="118" fill="#071018" font-size="9.5" font-weight="900">3</text>
-                <text x="298" y="134" fill="#38bdf8" font-size="10" font-weight="700">Regreso automático al origen</text>
+                <text x="291" y="45.5" fill="#FFFFFF" font-size="9.5" font-weight="800">1</text>
+                <text x="389" y="45.5" fill="#FFFFFF" font-size="9.5" font-weight="800">2</text>
+                <text x="407" y="115.5" fill="#FFFFFF" font-size="9.5" font-weight="800">3</text>
+                <text x="284" y="133" fill="#0F4C81" font-size="10.5" font-weight="700">Regreso automático al origen</text>
               </svg>
             </div>
 
             <div class="chip-row anim-in">
-              <span class="mini-chip mini-chip--green">Paradas numeradas 1..M</span>
-              <span class="mini-chip mini-chip--blue">Ruta más corta de regreso al origen</span>
-              <span class="mini-chip">Respeta oneway con Or-opt</span>
+              <span class="mini-chip mini-chip--green">Desenredo 2-opt y Or-opt sobre distancias reales</span>
+              <span class="mini-chip mini-chip--blue">Criterio probabilístico Metropolis</span>
+              <span class="mini-chip">Retorno automático al punto de partida</span>
             </div>
           </div>
 
@@ -743,81 +815,16 @@
                 <img src="./assets/screenshots/04_modo_repartidor_sa.png" alt="Captura real del Modo Repartidor con paradas numeradas optimizadas con SA y 2-opt">
               </div>
             </div>
-            <span class="phone-caption">Captura real · Modo Repartidor (4 paradas)</span>
+            <span class="phone-caption">Modo Repartidor · 4 paradas</span>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         SLIDE 10 · CÓDIGO EN LUPA: SIMULATED ANNEALING + 2-OPT
+         SLIDE 10 · BÚSQUEDA OFFLINE: BLOOM + ÁRBOL B+ + PD
          ==================================================================== -->
-    <section class="slide" data-slide="10" aria-label="Código en Lupa: Simulated Annealing + 2-opt">
-      <div class="slide-inner">
-        <header class="slide-head slide-head--row anim-in">
-          <div>
-            <span class="eyebrow eyebrow--amber">UNIDAD II · CÓDIGO EN LUPA PARA DEFENSA ORAL</span>
-            <h2 class="slide-title">Simulated Annealing + 2-opt sobre Matriz Dijkstra</h2>
-          </div>
-          <div class="bigo-group">
-            <span class="bigo-badge bigo-badge--amber">Complejidad O(I · M)</span>
-            <span class="bigo-badge">5,000 iters · 1.59 ms</span>
-          </div>
-        </header>
-
-        <div class="code-stage">
-          <div class="code-lupa anim-in">
-            <div class="code-lupa__bar">
-              <span class="code-lupa__dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="code-lupa__path">native_engine/core/src/tsp_solver.cpp  (solveSimulatedAnnealing2Opt)</span>
-              <span class="code-lupa__lang">C++20</span>
-            </div>
-            <pre><code><span class="ck">for</span> (<span class="ct">int</span> it = <span class="cn">0</span>; it &lt; max_iters; ++it) {
-    <span class="ct">std::vector&lt;std::size_t&gt;</span> cand_ord = cur;
-    <span class="ck">if</span> (move_type == <span class="cn">0</span>)                           <span class="cc">// inversión 2-opt</span>
-        std::<span class="cf">reverse</span>(cand_ord.<span class="cf">begin</span>() + lo, cand_ord.<span class="cf">begin</span>() + hi + <span class="cn">1</span>);
-    <span class="ck">else if</span> (move_type == <span class="cn">1</span>) std::<span class="cf">swap</span>(cand_ord[i], cand_ord[j]);
-    <span class="ck">const</span> <span class="ct">EvalCost</span> cand_e = <span class="cf">evaluateOpenTour</span>(d, cand_ord);
-    <span class="ck">const</span> <span class="ct">double</span> delta = cand_e.penalized_cost - cur_e.penalized_cost;
-    <span class="ck">if</span> (delta &lt; <span class="cn">0.0</span> || (temp &gt; <span class="cn">1e-6</span> &amp;&amp; <span class="cf">u01</span>(rng) &lt; std::<span class="cf">exp</span>(-delta / temp))) {
-        cur = std::<span class="cf">move</span>(cand_ord); cur_e = cand_e;
-        <span class="ck">if</span> (cur_e.penalized_cost &lt; best_e.penalized_cost) { best_ord = cur; best_e = cur_e; }
-    }
-    temp *= alpha;                                <span class="cc">// enfriamiento α = 0.996</span>
-}</code></pre>
-          </div>
-
-          <div class="explain-grid">
-            <article class="explain-card anim-in">
-              <span class="num-badge">①</span>
-              <div>
-                <h3>Vecindad 2-opt sobre matriz <code class="mono">d</code></h3>
-                <p>Invierte sub-rutas con <code class="mono">std::reverse</code> evaluando <code class="mono">delta</code> sobre costos Dijkstra ya calculados, sin volver al grafo.</p>
-              </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">②</span>
-              <div>
-                <h3>Criterio de Metropolis</h3>
-                <p>Acepta mejoras (<code class="mono">delta &lt; 0</code>) o peores soluciones con probabilidad <code class="mono">exp(-delta / temp)</code> para escapar de óptimos locales.</p>
-              </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">③</span>
-              <div>
-                <h3>Enfriamiento geométrico</h3>
-                <p>Al decaer <code class="mono">temp *= 0.996</code>, pasa de exploración global a refinamiento fino, ahorrando 9.61 % en 1.59 ms.</p>
-              </div>
-            </article>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         SLIDE 11 · BÚSQUEDA OFFLINE: BLOOM + ÁRBOL B+ + DAMERAU-LEVENSHTEIN PD
-         ==================================================================== -->
-    <section class="slide" data-slide="11" aria-label="Búsqueda Offline: Bloom, Árbol B+ y PD">
+    <section class="slide" data-slide="10" data-anim="bloom-bplus" aria-label="Búsqueda Offline: Bloom, Árbol B+ y PD">
       <div class="slide-inner">
         <header class="slide-head slide-head--row anim-in">
           <div>
@@ -834,8 +841,8 @@
           <div class="visual-panel">
             <div class="kpi-row anim-in">
               <div class="kpi-box">
-                <strong class="mono" data-count-to="26255">26,255</strong>
-                <span>entradas (<span class="mono">h = 4</span>, <span class="mono">1,375</span> hojas)</span>
+                <strong class="mono" data-count-to="28799">28,799</strong>
+                <span>entradas (<span class="mono">h = 4</span>, <span class="mono">1,506</span> hojas)</span>
               </div>
               <div class="kpi-box">
                 <strong class="mono accent-blue">0 % FN · 0.7 % FP</strong>
@@ -848,51 +855,51 @@
             </div>
 
             <div class="card anim-in">
-              <span class="card-tag">1 · FILTRO DE BLOOM (k = 7 BITS ENCENDIDOS)</span>
+              <span class="card-tag">1 · FILTRO DE BLOOM (k = 7 BITS ACTIVOS)</span>
               <div class="bloom-bits" aria-label="Vector de bits del Filtro de Bloom con 7 bits activos">
                 <span class="b-bit">0</span><span class="b-bit is-lit">1</span><span class="b-bit">0</span><span class="b-bit is-one">1</span>
                 <span class="b-bit is-lit">1</span><span class="b-bit">0</span><span class="b-bit is-lit">1</span><span class="b-bit">0</span>
                 <span class="b-bit is-lit">1</span><span class="b-bit">0</span><span class="b-bit is-lit">1</span><span class="b-bit is-one">1</span>
                 <span class="b-bit">0</span><span class="b-bit is-lit">1</span><span class="b-bit is-lit">1</span><span class="b-bit">0</span>
               </div>
-              <p>Descarte inmediato en <span class="mono">O(k)</span> con 0 % falsos negativos; si el prefijo tiene error tipográfico (<code class="mono">"azngaro"</code>), activa respaldo PD.</p>
+              <p>Descarte temprano en <span class="mono">O(k)</span> con 0 % falsos negativos; si hay error al escribir (<code class="mono">"azngaro"</code>), activa el respaldo PD.</p>
             </div>
 
             <div class="diagram-box anim-in">
-              <span class="card-tag">2 · DESCENSO ÁRBOL B+ (ORDER = 32) + 3 · RESPALDO PD</span>
+              <span class="card-tag">2 · DESCENSO ÁRBOL B+ (ORDEN 32) + 3 · RESPALDO PD</span>
               <svg viewBox="0 0 460 128" role="img" aria-label="Recorrido secuencial Raíz a Nodo Interno a Hoja enlazada en el Árbol B+ y corrección por Programación Dinámica">
                 <title>Descenso secuencial en Árbol B+ y corrección Damerau-Levenshtein</title>
                 <g class="bplus-step">
-                  <rect x="148" y="6" width="164" height="26" rx="6" fill="#172a45" stroke="#38bdf8" stroke-width="1.8"/>
-                  <text x="230" y="23" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="700" font-family="Consolas, monospace">Raíz [av | jr | plaza]</text>
+                  <rect x="148" y="6" width="164" height="26" rx="6" fill="#EFF6FF" stroke="#0F4C81" stroke-width="1.8"/>
+                  <text x="230" y="23" text-anchor="middle" fill="#0F172A" font-size="11" font-weight="700" font-family="Consolas, monospace">Raíz [av | jr | plaza]</text>
                 </g>
 
-                <path class="svg-draw" data-draw-delay="0.35" data-draw-duration="0.4" d="M200 32 L135 50" fill="none" stroke="#38bdf8" stroke-width="2"/>
+                <path class="svg-draw" data-draw-delay="0.35" data-draw-duration="0.4" d="M200 32 L135 50" fill="none" stroke="#0F4C81" stroke-width="2"/>
 
                 <g class="bplus-step">
-                  <rect x="44" y="50" width="182" height="26" rx="6" fill="#133128" stroke="#4ade80" stroke-width="1.8"/>
-                  <text x="135" y="67" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700" font-family="Consolas, monospace">Interno [azangaro | jiron]</text>
+                  <rect x="44" y="50" width="182" height="26" rx="6" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>
+                  <text x="135" y="67" text-anchor="middle" fill="#047857" font-size="11" font-weight="700" font-family="Consolas, monospace">Interno [azangaro | jiron]</text>
                 </g>
 
-                <path class="svg-draw" data-draw-delay="0.52" data-draw-duration="0.4" d="M110 76 L94 94" fill="none" stroke="#4ade80" stroke-width="2"/>
+                <path class="svg-draw" data-draw-delay="0.52" data-draw-duration="0.4" d="M110 76 L94 94" fill="none" stroke="#059669" stroke-width="2"/>
 
                 <g class="bplus-step">
-                  <rect x="14" y="94" width="160" height="26" rx="6" fill="#133128" stroke="#4ade80" stroke-width="2"/>
-                  <text x="94" y="111" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700" font-family="Consolas, monospace">Hoja: Jr. Azángaro</text>
+                  <rect x="14" y="94" width="160" height="26" rx="6" fill="#059669" stroke="#047857" stroke-width="1.8"/>
+                  <text x="94" y="111" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700" font-family="Consolas, monospace">Hoja: Jr. Azángaro</text>
                 </g>
 
-                <path class="svg-draw" data-draw-delay="0.68" data-draw-duration="0.35" d="M174 107 L206 107" fill="none" stroke="#4ade80" stroke-width="2"/>
+                <path class="svg-draw" data-draw-delay="0.68" data-draw-duration="0.35" d="M174 107 L206 107" fill="none" stroke="#059669" stroke-width="2"/>
 
                 <g class="bplus-step">
-                  <rect x="206" y="94" width="114" height="26" rx="6" fill="#111a27" stroke="#38bdf8"/>
-                  <text x="263" y="111" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="Consolas, monospace">next_leaf →</text>
+                  <rect x="206" y="94" width="114" height="26" rx="6" fill="#F8FAFC" stroke="#0F4C81"/>
+                  <text x="263" y="111" text-anchor="middle" fill="#0F4C81" font-size="9.5" font-weight="700" font-family="Consolas, monospace">siguiente hoja →</text>
                 </g>
 
                 <g class="bplus-step">
-                  <rect x="330" y="50" width="122" height="70" rx="8" fill="#2d2010" stroke="#f59e0b" stroke-width="1.6"/>
-                  <text x="391" y="70" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="800">RESPALDO PD</text>
-                  <text x="391" y="88" text-anchor="middle" fill="#ffffff" font-size="10.5" font-family="Consolas, monospace">"azngaro"</text>
-                  <text x="391" y="106" text-anchor="middle" fill="#4ade80" font-size="10.5" font-weight="700">→ Azángaro (d=1)</text>
+                  <rect x="330" y="50" width="122" height="70" rx="8" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6"/>
+                  <text x="391" y="70" text-anchor="middle" fill="#B45309" font-size="10" font-weight="800">RESPALDO PD</text>
+                  <text x="391" y="88" text-anchor="middle" fill="#0F172A" font-size="10.5" font-weight="700" font-family="Consolas, monospace">"azngaro"</text>
+                  <text x="391" y="106" text-anchor="middle" fill="#047857" font-size="10.5" font-weight="800">→ Azángaro (d=1)</text>
                 </g>
               </svg>
             </div>
@@ -904,20 +911,20 @@
                 <img src="./assets/screenshots/02_busqueda_contextual_pd.png" alt="Captura real del buscador offline con consulta azngaro, banner Árbol B+ + Bloom y resultados corregidos ordenados por proximidad">
               </div>
             </div>
-            <span class="phone-caption">Captura real · Consulta "azngaro" + PD</span>
+            <span class="phone-caption">Búsqueda aproximada · Consulta "azngaro"</span>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         SLIDE 12 · CÓDIGO EN LUPA: BLOOM + ÁRBOL B+ + DAMERAU-LEVENSHTEIN PD
+         SLIDE 11 · PSEUDOCÓDIGO: MOTOR DE BÚSQUEDA OFFLINE
          ==================================================================== -->
-    <section class="slide" data-slide="12" aria-label="Código en Lupa: Bloom, Árbol B+ y PD">
+    <section class="slide" data-slide="11" aria-label="Pseudocódigo: Motor de Búsqueda Offline">
       <div class="slide-inner">
         <header class="slide-head slide-head--row anim-in">
           <div>
-            <span class="eyebrow eyebrow--blue">UNIDAD II + UNIDAD I · CÓDIGO EN LUPA PARA DEFENSA ORAL</span>
+            <span class="eyebrow eyebrow--blue">UNIDAD II + UNIDAD I · LÓGICA DE BÚSQUEDA</span>
             <h2 class="slide-title">Bloom Filter + Árbol B+ + Damerau-Levenshtein PD</h2>
           </div>
           <div class="bigo-group">
@@ -926,64 +933,70 @@
           </div>
         </header>
 
-        <div class="code-stage">
+        <div class="pseudo-split">
           <div class="code-lupa anim-in">
             <div class="code-lupa__bar">
               <span class="code-lupa__dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span class="code-lupa__path">native_engine/core/src/search_index.cpp</span>
-              <span class="code-lupa__lang">C++20</span>
+              <span class="code-lupa__path">Motor de Búsqueda Offline</span>
+              <span class="code-lupa__lang">Pseudocódigo</span>
             </div>
-            <pre><code><span class="cc">// 1) Bloom Filter (doble hashing Kirsch-Mitzenmacher, k = 7)</span>
-<span class="ck">for</span> (<span class="ct">uint32_t</span> i = <span class="cn">0</span>; i &lt; k_; ++i) {
-    <span class="ct">uint64_t</span> bit = (h1 + <span class="ck">static_cast</span>&lt;<span class="ct">uint64_t</span>&gt;(i) * h2) % num_bits_;
-    <span class="ck">if</span> (((words_[bit &gt;&gt; <span class="cn">6</span>] &gt;&gt; (bit &amp; <span class="cn">63ULL</span>)) &amp; <span class="cn">1ULL</span>) == <span class="cn">0ULL</span>) <span class="ck">return false</span>;
-}
-<span class="cc">// 2) Árbol B+ (descenso O(log_B N) + barrido por hojas enlazadas)</span>
-<span class="ct">uint32_t</span> leaf_idx = <span class="cf">descendToLeaf</span>(norm_prefix);
-<span class="ck">while</span> (leaf_idx != INVALID_NODE &amp;&amp; out.<span class="cf">size</span>() &lt; limit) {
-    <span class="ck">for</span> (; i &lt; leaf.keys.<span class="cf">size</span>() &amp;&amp; <span class="cf">starts_with</span>(leaf.keys[i], norm_prefix); ++i)
-        out.<span class="cf">push_back</span>(leaf.values[i]);
-    leaf_idx = leaf.next_leaf; i = <span class="cn">0</span>;
-}
-<span class="cc">// 3) Respaldo PD Damerau-Levenshtein acotado en stack (poda por max_dist)</span>
-<span class="ct">int</span> val = std::<span class="cf">min</span>({ prev1[j] + <span class="cn">1</span>, curr[j - <span class="cn">1</span>] + <span class="cn">1</span>, prev1[j - <span class="cn">1</span>] + cost });
-<span class="ck">if</span> (i &gt; <span class="cn">1</span> &amp;&amp; j &gt; <span class="cn">1</span> &amp;&amp; ca == b[j - <span class="cn">2</span>] &amp;&amp; a[i - <span class="cn">2</span>] == cb) val = std::<span class="cf">min</span>(val, prev2[j - <span class="cn">2</span>] + <span class="cn">1</span>);</code></pre>
+            <pre><code><span class="ck">FUNCION</span> <span class="cf">BuscarOffline</span>(prefijo, limite):
+    <span class="cc">// 1. Filtro de Bloom (k = 7) — descarte rápido sin falsos negativos</span>
+    <span class="ck">PARA</span> i <span class="ck">DESDE</span> <span class="cn">0</span> <span class="ck">HASTA</span> <span class="cn">6</span>:
+        <span class="ck">SI</span> bit_bloom[(h1 + i * h2) <span class="ck">mod</span> M] == <span class="cn">0</span> <span class="ck">ENTONCES</span>
+            <span class="ck">IR A</span> <span class="ct">RespaldoPD</span>
+
+    <span class="cc">// 2. Árbol B+ (descenso en 4 niveles + barrido de hojas enlazadas)</span>
+    hoja ← <span class="cf">DescenderAHoja</span>(prefijo)
+    <span class="ck">MIENTRAS</span> hoja != <span class="cn">NULO</span> <span class="ck">Y</span> resultados.tamaño &lt; limite:
+        <span class="cf">AgregarCoincidenciasPorPrefijo</span>(hoja, prefijo, resultados)
+        hoja ← hoja.siguiente_hoja
+
+    <span class="cc">// 3. Respaldo por Programación Dinámica si hubo error al escribir</span>
+    <span class="ck">SI</span> resultados.<span class="cf">vacio</span>() <span class="ck">ENTONCES</span>
+        <span class="ck">RETORNAR</span> <span class="cf">DamerauLevenshteinAcotado</span>(prefijo, max_dist &lt;= <span class="cn">2</span>)
+
+    <span class="ck">RETORNAR</span> resultados</code></pre>
           </div>
 
-          <div class="explain-grid">
-            <article class="explain-card anim-in">
-              <span class="num-badge">①</span>
+          <aside class="explain-sheet anim-in" aria-label="Explicación del motor de búsqueda offline">
+            <h3 class="explain-sheet__title">¿Cómo funciona?</h3>
+
+            <div class="explain-step explain-step--entry">
+              <span class="explain-step__num">1</span>
               <div>
-                <h3>Descarte temprano O(k)</h3>
-                <p>Kirsch-Mitzenmacher genera 7 posiciones con solo dos hashes base; si un bit es 0, garantiza 0 % falsos negativos.</p>
+                <h3>Qué recibe (Entrada)</h3>
+                <p>El texto que escribe el usuario en el buscador — incluso con faltas de ortografía como <span class="mono">"azngaro"</span> — y la cantidad máxima de sugerencias.</p>
               </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">②</span>
+            </div>
+
+            <div class="explain-step explain-step--process">
+              <span class="explain-step__num">2</span>
               <div>
-                <h3>Barrido enlazado <code class="mono">next_leaf</code></h3>
-                <p><code class="mono">descendToLeaf</code> baja 4 niveles y lee en secuencia todas las coincidencias por prefijo sin volver a subir.</p>
+                <h3>Cómo lo procesa (Paso a paso)</h3>
+                <p>Verifica en el Filtro de Bloom si el prefijo existe y recorre las hojas enlazadas del Árbol B+ para reunir coincidencias exactas. Si no encuentra resultados por un error de escritura, activa el respaldo de Programación Dinámica para buscar nombres similares.</p>
               </div>
-            </article>
-            <article class="explain-card anim-in">
-              <span class="num-badge">③</span>
+            </div>
+
+            <div class="explain-step explain-step--output">
+              <span class="explain-step__num">3</span>
               <div>
-                <h3>PD acotada con transposiciones</h3>
-                <p>Usa 3 filas fijas en stack (<code class="mono">O(min(m,n))</code>) con poda temprana por <code class="mono">max_dist</code>, corrigiendo errores en 112 µs.</p>
+                <h3>Qué devuelve (Salida)</h3>
+                <p>Una lista corta y ordenada de calles y lugares relevantes, priorizando siempre los más cercanos a la ubicación actual.</p>
               </div>
-            </article>
-          </div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
 
     <!-- ====================================================================
-         SLIDE 13 · APLICACIÓN PRÁCTICA Y VALIDACIÓN EMPÍRICA
+         SLIDE 12 · APLICACIÓN PRÁCTICA Y VALIDACIÓN EMPÍRICA
          ==================================================================== -->
-    <section class="slide" data-slide="13" aria-label="Aplicación Práctica y Validación Empírica">
+    <section class="slide" data-slide="12" aria-label="Aplicación Práctica y Validación Empírica">
       <div class="slide-inner">
         <header class="slide-head anim-in">
-          <span class="eyebrow">EVIDENCIA EN DISPOSITIVO REAL · VALIDACIÓN EMPÍRICA</span>
+          <span class="eyebrow">APLICACIÓN PRÁCTICA Y VALIDACIÓN</span>
           <h2 class="slide-title">Aplicación Práctica y Resultados Verificados</h2>
         </header>
 
@@ -1013,7 +1026,7 @@
                   <img src="./assets/screenshots/03_ruta_desvio_bloqueo.png" alt="Desvío por bloqueo Feria Sabatina con ruta verde y calle bloqueada en rojo">
                 </div>
               </div>
-              <figcaption>03 · Desvío Feria Sabatina<span>Cierre rojo O(1) + ruta verde</span></figcaption>
+              <figcaption>03 · Desvío Feria Sabatina<span>Cierre O(1) · desvío y guía por voz</span></figcaption>
             </figure>
 
             <figure class="gallery-item anim-in">
@@ -1031,17 +1044,17 @@
               <strong class="mono" data-count-to="49" data-suffix=" / 49">49 / 49</strong>
               <span>Pruebas unitarias C++20 (<span class="accent-green">ALL PASS</span>)</span>
             </div>
-            <div class="emp-card anim-in">
-              <strong class="mono accent-blue">ALL PASS</strong>
-              <span>Tests Flutter de UI, algoritmos y puente FFI</span>
+            <div class="emp-card emp-card--blue anim-in">
+              <strong class="mono">ALL PASS</strong>
+              <span>Tests Flutter de UI, algoritmos y puente nativo</span>
             </div>
             <div class="emp-card anim-in">
-              <strong class="mono accent-green">0 / 441</strong>
+              <strong class="mono">0 / 441</strong>
               <span>Puntos aislados en Azángaro (Kosaraju SCC 99.45 %)</span>
             </div>
-            <div class="emp-card anim-in">
-              <strong class="mono accent-amber" data-count-to="7.10" data-decimals="2" data-suffix=" µs">7.10 µs</strong>
-              <span>Map-matching espacial con STR R-Tree</span>
+            <div class="emp-card emp-card--amber anim-in">
+              <strong class="mono" data-count-to="7.10" data-decimals="2" data-suffix=" µs">7.10 µs</strong>
+              <span>Enganche espacial GPS con STR R-Tree</span>
             </div>
           </div>
         </div>
@@ -1049,50 +1062,166 @@
     </section>
 
     <!-- ====================================================================
-         SLIDE 14 · ANÁLISIS CRÍTICO HONESTO, CONCLUSIONES E IMPACTO REGIONAL
+         SLIDE 13 · ESCALABILIDAD NACIONAL, IMPORTACIÓN Y RESPALDO LEGAL
          ==================================================================== -->
-    <section class="slide" data-slide="14" aria-label="Análisis Crítico, Conclusiones e Impacto Regional">
+    <section class="slide" data-slide="13" data-anim="scale-flow" aria-label="Escalabilidad Nacional y Actualización de Mapas">
       <div class="slide-inner">
         <header class="slide-head anim-in">
-          <span class="eyebrow eyebrow--amber">CIERRE · RIGOR CIENTÍFICO E IMPACTO</span>
-          <h2 class="slide-title">Análisis Crítico Honesto, Conclusiones e Impacto Regional</h2>
+          <span class="eyebrow eyebrow--blue">PROYECCIÓN NACIONAL · ACTUALIZACIÓN Y MARCO LEGAL</span>
+          <h2 class="slide-title">Escalabilidad Nacional y Actualización de Mapas</h2>
+        </header>
+
+        <div class="scale-layout">
+          <div class="scale-main">
+            <div class="pillar-stack">
+              <article class="pillar-card anim-in">
+                <span class="card-index card-index--green mono">01</span>
+                <div>
+                  <h3>Importación local de catastro y paquetes offline</h3>
+                  <p>PunoMaps ya permite importar archivos catastrales GeoJSON con validación previa, dibujar nuevas calles y cargar paquetes locales de mapa desde el propio dispositivo, evitando quedar congelado con cartografía desactualizada.</p>
+                </div>
+              </article>
+
+              <article class="pillar-card pillar-card--blue anim-in">
+                <span class="card-index mono">02</span>
+                <div>
+                  <h3>Alianza con municipalidades para escalar al Perú</h3>
+                  <p>Modelo replicable provincia por provincia y departamento por departamento para sumar nuevas urbanizaciones, jirones y nombres oficiales donde las apps comerciales no llegan.</p>
+                </div>
+              </article>
+
+              <article class="pillar-card pillar-card--amber anim-in">
+                <span class="card-index card-index--amber mono">03</span>
+                <div>
+                  <h3>Respaldo legal en el Perú (Acceso gratuito a datos viales)</h3>
+                  <p>Respaldado por el <strong>TUO de la Ley N.° 27806</strong> de Transparencia y su Reglamento (<strong>D.S. N.° 007-2024-JUS</strong>), que faculta a solicitar gratuitamente y en formato digital los ejes viales municipales en <strong>10 días hábiles</strong>, segregando datos personales (<strong>Art. 19 y Ley N.° 29733</strong>).</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="flow-card anim-in">
+              <span class="card-tag">FLUJO DE ACTUALIZACIÓN CARTOGRÁFICA</span>
+              <svg viewBox="0 0 380 318" role="img" aria-label="Diagrama de flujo: Municipalidad entrega ejes viales oficiales por Ley 27806, se genera el Paquete Offline y se importa directamente en PunoMaps">
+                <title>Flujo Municipalidad a Paquete Offline e Importar en PunoMaps</title>
+
+                <!-- Paso 1: Municipalidad -->
+                <g class="scale-step">
+                  <rect x="16" y="10" width="348" height="78" rx="12" fill="#EFF6FF" stroke="#0F4C81" stroke-width="1.8"/>
+                  <rect x="30" y="24" width="38" height="38" rx="9" fill="#0F4C81"/>
+                  <text x="49" y="48" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="800">01</text>
+                  <text x="80" y="38" fill="#0F4C81" font-size="10.5" font-weight="800">MUNICIPALIDAD PROVINCIAL / DISTRITAL</text>
+                  <text x="80" y="56" fill="#0F172A" font-size="13" font-weight="800">Ejes viales oficiales en formato digital</text>
+                  <text x="80" y="74" fill="#475569" font-size="10.5">Ley N.° 27806 · gratuito · 10 días · sin datos personales</text>
+                </g>
+
+                <!-- Flecha 1 -->
+                <path class="svg-draw" data-draw-delay="0.25" data-draw-duration="0.45" d="M190 88 L190 116 M182 108 L190 116 L198 108" fill="none" stroke="#0F4C81" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+                <!-- Paso 2: Paquete Offline -->
+                <g class="scale-step">
+                  <rect x="16" y="120" width="348" height="78" rx="12" fill="#FFFBEB" stroke="#D97706" stroke-width="1.8"/>
+                  <rect x="30" y="134" width="38" height="38" rx="9" fill="#D97706"/>
+                  <text x="49" y="158" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="800">02</text>
+                  <text x="80" y="148" fill="#B45309" font-size="10.5" font-weight="800">PAQUETE OFFLINE COMPACTO</text>
+                  <text x="80" y="166" fill="#0F172A" font-size="13" font-weight="800">Red vial, jirones y relieve integrados</text>
+                  <text x="80" y="184" fill="#475569" font-size="10.5">Validado sin calles aisladas y listo para distribuir</text>
+                </g>
+
+                <!-- Flecha 2 -->
+                <path class="svg-draw" data-draw-delay="0.5" data-draw-duration="0.45" d="M190 198 L190 226 M182 218 L190 226 L198 218" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+                <!-- Paso 3: Importar en PunoMaps -->
+                <g class="scale-step">
+                  <rect x="16" y="230" width="348" height="78" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+                  <rect x="30" y="244" width="38" height="38" rx="9" fill="#059669"/>
+                  <text x="49" y="268" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="800">03</text>
+                  <text x="80" y="258" fill="#047857" font-size="10.5" font-weight="800">IMPORTAR EN PUNOMAPS</text>
+                  <text x="80" y="276" fill="#0F172A" font-size="13" font-weight="800">Catastro GeoJSON y paquetes locales</text>
+                  <text x="80" y="294" fill="#475569" font-size="10.5">Operativo al instante en Android y Windows sin internet</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="impact-strip anim-in">
+            <div class="impact-strip__copy">
+              <strong>Prueba de escalabilidad nacional ya validada en nuestro motor</strong>
+              <span>La misma arquitectura que opera hoy en Puno soporta el mapa vial completo del Perú sin servidores ni suscripciones.</span>
+            </div>
+            <div class="impact-strip__stat">
+              <strong class="mono" data-count-to="3000000">3,000,000</strong>
+              <span>nodos en ~326 MB de RAM</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SLIDE 14 · CIERRE DESCOMPRIMIDO (LIMITACIONES, MEJORAS Y CONCLUSIONES)
+         ==================================================================== -->
+    <section class="slide" data-slide="14" aria-label="Limitaciones, Propuestas de Mejora y Conclusiones">
+      <div class="slide-inner">
+        <header class="slide-head anim-in">
+          <span class="eyebrow eyebrow--amber">ANÁLISIS CRÍTICO Y CONCLUSIONES</span>
+          <h2 class="slide-title">Limitaciones, Propuestas de Mejora y Conclusiones</h2>
         </header>
 
         <div class="closing-layout">
-          <div class="grid-2 grid-2--stretch">
-            <div class="critique-list">
-              <article class="critique-item anim-in">
-                <h3>Limitación 1 · Sin tráfico satelital en vivo</h3>
-                <p>Al operar 100 % offline no consume telemetría vehicular en tiempo real; se mitiga mediante bloqueos locales <span class="mono">O(1)</span> y pesos realistas por clase vial y pendiente.</p>
-              </article>
+          <div class="closing-grid-3">
+            <section class="closing-col anim-in" aria-label="Limitaciones honestas">
+              <h3 class="closing-col__head">Limitaciones honestas</h3>
+              <ul class="closing-points">
+                <li>
+                  <strong>Sin tráfico satelital en tiempo real</strong>
+                  <span>Al operar 100 % offline no recibe congestión en vivo; se mitiga con bloqueos locales inmediatos y velocidades realistas por vía.</span>
+                </li>
+                <li>
+                  <strong>Enfoque heurístico en muchas paradas</strong>
+                  <span>Con decenas de entregas busca una solución de muy alta calidad al instante en lugar de una búsqueda exhaustiva inviable en móvil.</span>
+                </li>
+                <li>
+                  <strong>Actualización sujeta a paquetes locales</strong>
+                  <span>Las nuevas calles y urbanizaciones requieren importar paquetes actualizados desde fuentes abiertas o catastros municipales.</span>
+                </li>
+              </ul>
+            </section>
 
-              <article class="critique-item anim-in">
-                <h3>Limitación 2 · SA + 2-opt es heurístico para M &gt; 15</h3>
-                <p>Para muchas paradas no garantiza el óptimo global exacto de métodos exponenciales, pero entrega <span class="mono">-9.61 %</span> de ahorro en <span class="mono">1.59 ms</span> apto para uso móvil instantáneo.</p>
-              </article>
+            <section class="closing-col closing-col--blue anim-in" aria-label="Propuestas de mejora concretas">
+              <h3 class="closing-col__head">Propuestas de mejora concretas</h3>
+              <ul class="closing-points">
+                <li>
+                  <strong>Patrones offline de tráfico por horario y ferias</strong>
+                  <span>Incorporar perfiles históricos de horas punta y cierres recurrentes para anticipar demoras habituales sin depender de internet.</span>
+                </li>
+                <li>
+                  <strong>Atajos jerárquicos para rutas nacionales</strong>
+                  <span>Preprocesamiento vial por niveles para acelerar viajes extensos entre departamentos del Perú.</span>
+                </li>
+                <li>
+                  <strong>Descarga por departamentos y reportes comunitarios</strong>
+                  <span>Catálogo regional descargable en la app y sincronización por lotes de cierres vecinales al recuperar conexión.</span>
+                </li>
+              </ul>
+            </section>
 
-              <article class="critique-item anim-in">
-                <h3>Limitación 3 · 0.7 % falsos positivos en Bloom</h3>
-                <p>El filtro nunca produce falsos negativos (<span class="mono">0 %</span>), y el residual de <span class="mono">0.7 %</span> falsos positivos es absorbido con exactitud determinista por el Árbol B+.</p>
-              </article>
-            </div>
-
-            <div class="critique-list">
-              <article class="critique-item critique-item--blue anim-in">
-                <h3>Síntesis Unidad I · Rigor algorítmico base</h3>
-                <p>Dijkstra Min-Heap (<span class="mono">10.35×</span>), TSP Voraz como línea base medible y Damerau-Levenshtein por Programación Dinámica (<span class="mono">112 µs</span>) validados con pruebas deterministas.</p>
-              </article>
-
-              <article class="critique-item critique-item--green anim-in">
-                <h3>Síntesis Unidad II · Estructuras avanzadas y metaheurística</h3>
-                <p>Dígrafo CSR (<span class="mono">113.8 B/nodo</span>), Kosaraju SCC (<span class="mono">0/441</span> aislados), STR R-Tree (<span class="mono">7.10 µs</span>), Bloom + Árbol B+ (<span class="mono">h = 4</span>) y Simulated Annealing + 2-opt.</p>
-              </article>
-
-              <article class="critique-item critique-item--green anim-in">
-                <h3>Impacto en Puno escalable a todo el Perú</h3>
-                <p>Soberanía tecnológica a costo <span class="mono">$0</span> para transporte, repartidores y emergencias en el Altiplano, con arquitectura probada hasta <span class="mono">3,000,000</span> nodos en <span class="mono">~326 MB RAM</span>.</p>
-              </article>
-            </div>
+            <section class="closing-col closing-col--green anim-in" aria-label="Conclusiones clave">
+              <h3 class="closing-col__head">Conclusiones clave</h3>
+              <ul class="closing-points">
+                <li>
+                  <strong>Aporte de Unidad I</strong>
+                  <span>Caminos mínimos con relieve, línea base voraz y corrección tipográfica garantizan solidez algorítmica determinista.</span>
+                </li>
+                <li>
+                  <strong>Aporte de Unidad II</strong>
+                  <span>Estructuras compactas, conectividad verificada, índices espaciales/textuales y metaheurística hacen posible un motor nativo ágil.</span>
+                </li>
+                <li>
+                  <strong>Impacto en Puno y el Perú</strong>
+                  <span>Soberanía tecnológica a costo $0 para conductores, repartidores y municipalidades, lista para escalar a nivel nacional.</span>
+                </li>
+              </ul>
+            </section>
           </div>
 
           <footer class="closing-banner anim-in">
@@ -1104,10 +1233,7 @@
                 <span>Jordan Oliber Soncco Machaca · E.P. Ingeniería de Sistemas · UNAP Puno</span>
               </div>
             </div>
-            <div class="bigo-group">
-              <span class="bigo-badge">100 % Offline</span>
-              <span class="bigo-badge bigo-badge--blue">49 / 49 Tests PASS</span>
-            </div>
+            <span class="demo-cta">Demostración en Vivo →</span>
           </footer>
         </div>
       </div>
@@ -1120,17 +1246,10 @@
   </div>
 
   <nav class="hud" aria-label="Controles de presentación">
-    <div class="hud-brand">
-      <img src="./assets/logos/logo_punomaps.png" alt="">
-      <span>PunoMaps · Offline</span>
-    </div>
-    <div class="hud-controls">
-      <button id="btn-motion" class="hud-btn" type="button" aria-label="Pausar o reanudar animación de fondo">Pausar fondo</button>
-      <button id="btn-prev" class="hud-btn" type="button" aria-label="Diapositiva anterior">←</button>
-      <span id="hud-counter" class="hud-counter mono" aria-hidden="true">01 / 14</span>
-      <button id="btn-next" class="hud-btn" type="button" aria-label="Diapositiva siguiente">→</button>
-      <button id="btn-fullscreen" class="hud-btn" type="button" aria-label="Alternar pantalla completa">F11</button>
-    </div>
+    <button id="btn-prev" class="hud-btn" type="button" aria-label="Diapositiva anterior">←</button>
+    <span id="hud-counter" class="hud-counter mono" aria-hidden="true">01 / 14</span>
+    <button id="btn-next" class="hud-btn" type="button" aria-label="Diapositiva siguiente">→</button>
+    <button id="btn-fullscreen" class="hud-btn" type="button" aria-label="Alternar pantalla completa">F11</button>
   </nav>
 
   <script src="./assets/js/gsap.min.js"></script>

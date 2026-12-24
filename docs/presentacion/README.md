@@ -1,28 +1,19 @@
 # Presentación Web Offline — PunoMaps
 
-Presentación animada de **12 diapositivas** (GSAP + SVG + Canvas), **100 % offline**, diseñada para proyectarse en navegador a pantalla completa (`F11`) y exportarse limpiamente a PDF 16:9.
+Presentación editorial de **14 diapositivas** en **Tema Claro Cartográfico** (`#F6F5F0` + curvas de nivel topográficas SVG), **100 % offline** con `gsap.min.js` local, diseñada para proyectarse en navegador a pantalla completa (`F11`) y exportarse limpiamente a PDF 16:9.
 
 ## Cómo abrir y presentar
 
 1. Abre directamente `index.html` en Chrome, Edge o Brave (no requiere servidor ni internet).
-2. Pulsa **`F11`** (o la tecla **`F`**) para presentar en pantalla completa.
+2. Pulsa **`F11`** (o la tecla **`F`**) para proyectar en pantalla completa.
 
-### Controles de teclado
-- **`→` / `Espacio` / `RePág`**: revela el paso interno (en las diapositivas 03, 06 y 08) o avanza a la siguiente diapositiva.
-- **`←` / `AvPág`**: retrocede al paso o diapositiva anterior.
-- **`Home` / `End`**: salta a la portada (`01`) o al cierre (`12`).
-- **Esquina inferior derecha**: contador discreto (`01 / 12`), interruptor de **Modo Claro** (útil si el proyector tiene mucha luz) y botón de pantalla completa.
+### Controles de teclado y navegación
+- **`→` / `Espacio` / `AvPág`**: avanza a la siguiente diapositiva.
+- **`←` / `RePág`**: retrocede a la diapositiva anterior.
+- **`Home` / `End`**: salta a la portada (`01 / 14`) o al cierre (`14 / 14`).
+- **Esquina inferior derecha**: barra minimalista discreta (`←`, `01 / 14`, `→`, `F11`) que solo cobra opacidad al pasar el cursor o enfocar con teclado.
 
-## Cómo agregar tus capturas reales del celular
-
-Copia tus 4 capturas en `assets/screenshots/` con estos nombres exactos; la presentación las detectará y cargará automáticamente dentro de los marcos de celular (Diapositivas 01 y 10):
-
-- `assets/screenshots/nav-giro-a-giro.png` — Navegación giro a giro offline
-- `assets/screenshots/vista-satelite.png` — Vista satelital y relieve
-- `assets/screenshots/modo-oscuro.png` — Interfaz en modo oscuro
-- `assets/screenshots/ruta-puno-azangaro.png` — Ruta interprovincial Puno – Azángaro
-
-## Cómo exportar a PDF limpio (16:9)
+## Exportación limpia a PDF (16:9)
 
 1. Presiona **`Ctrl + P`** en Chrome o Edge.
 2. Configura:
@@ -30,4 +21,4 @@ Copia tus 4 capturas en `assets/screenshots/` con estos nombres exactos; la pres
    - **Diseño:** Horizontal (Landscape)
    - **Márgenes:** Ninguno
    - **Gráficos en segundo plano:** Activado
-3. Todas las diapositivas se exportarán en formato `16 × 9` con sus animaciones, barras, rutas SVG y cifras en estado final completo.
+3. Todas las 14 diapositivas se exportarán en formato `16 × 9` sobre el fondo cartográfico claro con sus diagramas y cifras visibles.
