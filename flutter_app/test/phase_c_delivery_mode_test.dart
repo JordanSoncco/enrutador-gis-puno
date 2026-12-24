@@ -25,18 +25,19 @@ const String _miniRedC = '''
 ''';
 
 void main() {
-  test('construirMarcadoresGeoJson evita círculos numerados en modo normal y los muestra en Modo Repartidor', () {
+  test('construirMarcadoresGeoJson evita círculos numerados en A->B simple y los muestra en multiparada/Repartidor', () {
     final esquinas = {
       1: const EsquinaNode(id: 1, nombre: 'O', posicion: LatLng(-15.840, -70.022)),
       2: const EsquinaNode(id: 2, nombre: 'A', posicion: LatLng(-15.840, -70.020)),
       3: const EsquinaNode(id: 3, nombre: 'B', posicion: LatLng(-15.840, -70.018)),
     };
 
+    // Ruta A -> B con 1 solo destino: destino limpio sin números ni sprite numerado
     final normal = MapStyleBuilder.construirMarcadoresGeoJson(
       esquinas: esquinas,
       origenSeleccionado: 1,
-      entregasSeleccionadas: const [2, 3],
-      ordenEntregas: const [2, 3],
+      entregasSeleccionadas: const [2],
+      ordenEntregas: const [2],
       inalcanzables: const [],
       esquinasBloqueadas: const {},
       modoRepartidor: false,
@@ -46,6 +47,41 @@ void main() {
     expect(normFeats[0]['properties']['label'], '');
     expect(normFeats[1]['properties']['label'], '');
     expect(normFeats[1]['properties']['kind'], 'destination');
+    expect(normFeats[1]['properties']['icon_id'], isNull);
+
+    // Con 2+ paradas siempre se emiten marcadores numerados en orden TSP (incluso si modoRepartidor llega false)
+    final multi = MapStyleBuilder.construirMarcadoresGeoJson(
+      esquinas: esquinas,
+      origenSeleccionado: 1,
+      entregasSeleccionadas: const [2, 3],
+      ordenEntregas: const [3, 2],
+      inalcanzables: const [],
+      esquinasBloqueadas: const {},
+      modoRepartidor: false,
+    );
+    final multiFeats = (multi['features'] as List).cast<Map<String, dynamic>>();
+    expect(multiFeats.length, 3);
+    expect(
+      multiFeats.any((f) =>
+          f['properties']['kind'] == 'origin' &&
+          f['properties']['label'] == 'O' &&
+          f['properties']['icon_id'] == 'stop_badge_origin'),
+      isTrue,
+    );
+    expect(
+      multiFeats.any((f) =>
+          f['properties']['node_id'] == 3 &&
+          f['properties']['label'] == '1' &&
+          f['properties']['icon_id'] == 'stop_badge_1'),
+      isTrue,
+    );
+    expect(
+      multiFeats.any((f) =>
+          f['properties']['node_id'] == 2 &&
+          f['properties']['label'] == '2' &&
+          f['properties']['icon_id'] == 'stop_badge_2'),
+      isTrue,
+    );
 
     final rep = MapStyleBuilder.construirMarcadoresGeoJson(
       esquinas: esquinas,
@@ -58,8 +94,48 @@ void main() {
       entregasCompletadas: const [2],
     );
     final repFeats = (rep['features'] as List).cast<Map<String, dynamic>>();
-    expect(repFeats.any((f) => f['properties']['kind'] == 'delivered' && f['properties']['label'] == '✓'), isTrue);
-    expect(repFeats.any((f) => f['properties']['kind'] == 'delivery' && f['properties']['label'] == '1'), isTrue);
+    expect(
+      repFeats.any((f) =>
+          f['properties']['kind'] == 'delivered' &&
+          f['properties']['label'] == '✓' &&
+          f['properties']['icon_id'] == 'stop_badge_done'),
+      isTrue,
+    );
+    expect(
+      repFeats.any((f) =>
+          f['properties']['kind'] == 'delivery' &&
+          f['properties']['label'] == '1' &&
+          f['properties']['icon_id'] == 'stop_badge_1'),
+      isTrue,
+    );
+  });
+
+  test('agregarEntrega desde ruta A->B activa modoRepartidor automáticamente y numera según ordenEntregas', () {
+    final grafo = GrafoVialPuno();
+    addTearDown(grafo.dispose);
+    grafo.parsearGeoJsonEnMemoria(_miniRedC, esCatastro: false);
+
+    grafo.fijarOrigen(1);
+    grafo.fijarDestinoUnico(2);
+    expect(grafo.modoRepartidor, isFalse);
+
+    grafo.agregarEntrega(3);
+    expect(grafo.modoRepartidor, isTrue);
+    expect(grafo.origenInicialReparto, 1);
+    expect(grafo.entregasSeleccionadas, [2, 3]);
+
+    final geo = MapStyleBuilder.construirMarcadoresGeoJson(
+      esquinas: grafo.esquinas,
+      origenSeleccionado: grafo.origenSeleccionado,
+      entregasSeleccionadas: grafo.entregasSeleccionadas,
+      ordenEntregas: grafo.rutaResultado.ordenEntregas,
+      inalcanzables: grafo.rutaResultado.inalcanzables,
+      esquinasBloqueadas: grafo.esquinasBloqueadas,
+      modoRepartidor: grafo.modoRepartidor,
+    );
+    final feats = (geo['features'] as List).cast<Map<String, dynamic>>();
+    expect(feats.any((f) => f['properties']['label'] == '1' && f['properties']['icon_id'] == 'stop_badge_1'), isTrue);
+    expect(feats.any((f) => f['properties']['label'] == '2' && f['properties']['icon_id'] == 'stop_badge_2'), isTrue);
   });
 
   test('DriverController reemplaza destino en normal y avanza entregas en Modo Repartidor', () async {

@@ -1401,6 +1401,12 @@ class GrafoVialPuno extends ChangeNotifier {
     }
     if (!_entregasSeleccionadas.contains(id)) {
       _entregasSeleccionadas.add(id);
+      if (_entregasSeleccionadas.length > 1 && !_modoRepartidor) {
+        _modoRepartidor = true;
+        if (_entregasCompletadas.isEmpty) {
+          _origenInicialReparto ??= _origenSeleccionado;
+        }
+      }
       sincronizarMotor();
     }
   }
@@ -1495,6 +1501,10 @@ class GrafoVialPuno extends ChangeNotifier {
     _entregasSeleccionadas
       ..clear()
       ..addAll(validos);
+    if (_entregasSeleccionadas.length > 1 && !_modoRepartidor) {
+      _modoRepartidor = true;
+      _origenInicialReparto ??= _origenSeleccionado;
+    }
     sincronizarMotor();
   }
 
@@ -1558,7 +1568,6 @@ class GrafoVialPuno extends ChangeNotifier {
     _origenSeleccionado = origId;
     _entregasCompletadas.clear();
     _enRutaRegresoOrigen = false;
-    _origenInicialReparto = _modoRepartidor ? _origenSeleccionado : null;
 
     _entregasSeleccionadas.clear();
     for (final item in entregasCoords) {
@@ -1579,6 +1588,8 @@ class GrafoVialPuno extends ChangeNotifier {
         _entregasSeleccionadas.add(nid);
       }
     }
+    _modoRepartidor = _entregasSeleccionadas.length > 1;
+    _origenInicialReparto = _modoRepartidor ? _origenSeleccionado : null;
     sincronizarMotor(notificar: notificar);
   }
 

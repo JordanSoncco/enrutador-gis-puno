@@ -30,6 +30,15 @@ class MapSpriteGenerator {
 
   static const String arrowSpriteId = 'oneway_arrow';
 
+  static const int maxStopNumberSprite = 30;
+  static const String stopOriginSpriteId = 'stop_badge_origin';
+  static const String stopReturnSpriteId = 'stop_badge_return';
+  static const String stopDoneSpriteId = 'stop_badge_done';
+  static const String stopUnreachableSpriteId = 'stop_badge_unreachable';
+
+  static String? stopNumberSpriteId(int numero) =>
+      (numero >= 1 && numero <= maxStopNumberSprite) ? 'stop_badge_$numero' : null;
+
   static Future<Uint8List?> _renderizarInsigniaPng({
     required Color fondo,
     required IconData icono,
@@ -150,6 +159,71 @@ class MapSpriteGenerator {
     }
   }
 
+  static Future<Uint8List?> _renderizarInsigniaTextoPng({
+    required Color fondo,
+    required String texto,
+    double logicalSize = 28.0,
+  }) async {
+    final int px = (logicalSize * pixelRatio).ceil();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(pixelRatio);
+
+    final center = Offset(logicalSize / 2, logicalSize / 2);
+    final radius = logicalSize / 2 - 2.2;
+
+    // Sombra circular sutil para destacar sobre calles y POIs
+    canvas.drawCircle(
+      center.translate(0, 1.0),
+      radius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.38)
+        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 1.4),
+    );
+
+    // Relleno circular
+    canvas.drawCircle(center, radius, Paint()..color = fondo);
+
+    // Borde blanco nítido
+    canvas.drawCircle(
+      center,
+      radius - 0.5,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2,
+    );
+
+    final fontSize = texto.length >= 2 ? logicalSize * 0.43 : logicalSize * 0.50;
+    final tp = TextPainter(textDirection: TextDirection.ltr)
+      ..text = TextSpan(
+        text: texto,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+          height: 1.0,
+        ),
+      )
+      ..layout();
+    tp.paint(
+      canvas,
+      Offset(center.dx - tp.width / 2, center.dy - tp.height / 2),
+    );
+
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(px, px);
+    picture.dispose();
+    try {
+      final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (bd == null) return null;
+      return Uint8List.fromList(
+        bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes),
+      );
+    } finally {
+      img.dispose();
+    }
+  }
+
   static Future<void> registrarTodosEnEstilo(StyleController style) async {
     for (final entry in categoriasPoi.entries) {
       final bytes = await _renderizarInsigniaPng(
@@ -163,6 +237,33 @@ class MapSpriteGenerator {
     final arrowBytes = await _renderizarFlechaOnewayPng();
     if (arrowBytes != null) {
       await style.addImage(arrowSpriteId, arrowBytes, pixelRatio: pixelRatio);
+    }
+
+    final badgesFijos = <({String id, Color color, String texto, double size})>[
+      (id: stopOriginSpriteId, color: const Color(0xFF2E7DF6), texto: 'O', size: 28.0),
+      (id: stopReturnSpriteId, color: const Color(0xFFF59E0B), texto: 'O', size: 30.0),
+      (id: stopDoneSpriteId, color: const Color(0xFF475569), texto: '✓', size: 25.0),
+      (id: stopUnreachableSpriteId, color: const Color(0xFFFF1744), texto: '!', size: 28.0),
+    ];
+    for (final b in badgesFijos) {
+      final bytes = await _renderizarInsigniaTextoPng(
+        fondo: b.color,
+        texto: b.texto,
+        logicalSize: b.size,
+      );
+      if (bytes != null) {
+        await style.addImage(b.id, bytes, pixelRatio: pixelRatio);
+      }
+    }
+    for (int n = 1; n <= maxStopNumberSprite; n++) {
+      final bytes = await _renderizarInsigniaTextoPng(
+        fondo: const Color(0xFF059669),
+        texto: '$n',
+        logicalSize: 28.0,
+      );
+      if (bytes != null) {
+        await style.addImage('stop_badge_$n', bytes, pixelRatio: pixelRatio);
+      }
     }
   }
 }

@@ -8,6 +8,7 @@ import '../core/branding/app_assets.dart';
 import '../core/gestor_mapa_offline.dart';
 import '../features/pois/poi_model.dart';
 import '../models/esquina_node.dart';
+import 'map_sprite_generator.dart';
 
 enum EstiloMapa { oscuro, claro, satelite }
 
@@ -225,6 +226,7 @@ class MapStyleBuilder {
       required double radius,
       int? nodeId,
       double? heading,
+      String? iconId,
     }) {
       final hex = '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
       features.add({
@@ -236,6 +238,7 @@ class MapStyleBuilder {
           'radius': radius,
           'node_id': ?nodeId,
           'heading': ?heading,
+          'icon_id': ?iconId,
         },
         'geometry': {
           'type': 'Point',
@@ -298,21 +301,28 @@ class MapStyleBuilder {
       );
     }
 
+    final mostrarMultiParada = modoRepartidor || entregasSeleccionadas.length > 1;
+
     if (origenSeleccionado != null) {
       final orig = esquinas[origenSeleccionado];
       if (orig != null) {
         addPoint(
           pt: orig.posicion,
           kind: 'origin',
-          label: modoRepartidor ? (enRutaRegresoOrigen ? '✓' : 'O') : '',
+          label: mostrarMultiParada ? (enRutaRegresoOrigen ? '✓' : 'O') : '',
           color: const Color(0xFF2E7DF6),
-          radius: modoRepartidor ? 11.0 : 9.5,
+          radius: mostrarMultiParada ? 11.5 : 9.5,
           nodeId: origenSeleccionado,
+          iconId: mostrarMultiParada
+              ? (enRutaRegresoOrigen
+                  ? MapSpriteGenerator.stopDoneSpriteId
+                  : MapSpriteGenerator.stopOriginSpriteId)
+              : null,
         );
       }
     }
 
-    if (modoRepartidor) {
+    if (mostrarMultiParada) {
       if (!enRutaRegresoOrigen &&
           origenInicialReparto != null &&
           origenInicialReparto != origenSeleccionado) {
@@ -325,6 +335,7 @@ class MapStyleBuilder {
             color: const Color(0xFFF59E0B),
             radius: 10.5,
             nodeId: origenInicialReparto,
+            iconId: MapSpriteGenerator.stopReturnSpriteId,
           );
         }
       }
@@ -339,6 +350,7 @@ class MapStyleBuilder {
           color: const Color(0xFF475569),
           radius: 9.5,
           nodeId: idDone,
+          iconId: MapSpriteGenerator.stopDoneSpriteId,
         );
       }
       for (int i = 0; i < entregasSeleccionadas.length; i++) {
@@ -357,6 +369,9 @@ class MapStyleBuilder {
             color: inalc ? const Color(0xFFFF1744) : const Color(0xFFF59E0B),
             radius: 13.0,
             nodeId: id,
+            iconId: inalc
+                ? MapSpriteGenerator.stopUnreachableSpriteId
+                : MapSpriteGenerator.stopReturnSpriteId,
           );
           continue;
         }
@@ -368,11 +383,14 @@ class MapStyleBuilder {
           color: inalc ? const Color(0xFFFF1744) : const Color(0xFF059669),
           radius: 11.5,
           nodeId: id,
+          iconId: inalc
+              ? MapSpriteGenerator.stopUnreachableSpriteId
+              : MapSpriteGenerator.stopNumberSpriteId(numOrden),
         );
       }
     } else if (entregasSeleccionadas.isNotEmpty) {
-      // Modo Navegacion Normal A -> B: unicamente destino limpio sin circulos numerados.
-      final idDest = entregasSeleccionadas.last;
+      // Modo Navegacion Normal A -> B (1 solo destino): destino limpio sin circulos numerados.
+      final idDest = ordenEntregas.isNotEmpty ? ordenEntregas.last : entregasSeleccionadas.last;
       final dest = esquinas[idDest];
       if (dest != null) {
         final inalc = inalcanzables.contains(idDest);
@@ -383,6 +401,7 @@ class MapStyleBuilder {
           color: inalc ? const Color(0xFFFF1744) : const Color(0xFF10B981),
           radius: 11.0,
           nodeId: idDest,
+          iconId: inalc ? MapSpriteGenerator.stopUnreachableSpriteId : null,
         );
       }
     }

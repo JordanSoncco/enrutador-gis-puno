@@ -754,7 +754,7 @@ class _MapaPunoScreenState extends State<MapaPunoScreen> {
         tolCalleM: 35.0,
       );
       if (resId != null) {
-        if (_grafo.modoRepartidor) {
+        if (_grafo.modoRepartidor || _grafo.entregasSeleccionadas.isNotEmpty) {
           _grafo.agregarEntrega(resId);
         } else {
           _grafo.fijarDestinoUnico(resId);

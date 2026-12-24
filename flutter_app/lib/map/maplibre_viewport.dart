@@ -84,6 +84,7 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
   static const String _lyrSearchPinHalo = 'search_pin_halo_layer';
   static const String _lyrStopsCircle = 'stops_circle_layer';
   static const String _lyrStopsLabel = 'stops_label_layer';
+  static const String _lyrStopsBadgeSprite = 'stops_badge_sprite_layer';
   static const String _lyrGpsHeading = 'gps_heading_layer';
   static const String _lyrOnewayArrows = 'oneway_arrows_layer';
   static const String _lyrPoisSymbol = 'pois_symbol_layer';
@@ -387,63 +388,6 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       ),
     );
 
-    await style.layers.add(CircleStyleLayer(
-      id: _lyrStopsHalo,
-      sourceId: _srcStops,
-      filter: Expression.equal(Expression.get('kind'), const Literal('gps')),
-      radius: const Literal(19.0),
-      color: const Literal(Color(0xFF2E7DF6)),
-      opacity: const Literal(0.22),
-      strokeColor: const Literal(Color(0x7A2E7DF6)),
-      strokeWidth: const Literal(1.2),
-    ));
-    await style.layers.add(CircleStyleLayer(
-      id: _lyrSearchPinHalo,
-      sourceId: _srcStops,
-      filter: Expression.equal(Expression.get('kind'), const Literal('search_pin')),
-      radius: const Literal(22.0),
-      color: const Literal(Color(0xFFF59E0B)),
-      opacity: const Literal(0.26),
-      strokeColor: const Literal(Color(0xCCF59E0B)),
-      strokeWidth: const Literal(2.0),
-    ));
-    await style.layers.add(CircleStyleLayer(
-      id: _lyrStopsCircle,
-      sourceId: _srcStops,
-      filter: Expression.notEqual(Expression.get('kind'), const Literal('gps_heading')),
-      radius: Expression.get('radius').asNumber([const Literal(10.0)]),
-      color: Expression.get('color').convertToColor([const Literal(Color(0xFF2E7DF6))]),
-      strokeColor: const Literal(Colors.white),
-      strokeWidth: const Literal(2.4),
-    ));
-    await style.layers.add(SymbolStyleLayer(
-      id: _lyrStopsLabel,
-      sourceId: _srcStops,
-      filter: Expression.notEqual(Expression.get('kind'), const Literal('gps_heading')),
-      textField: Expression.get('label').asString([const Literal('')]),
-      textSize: const Literal(11.5),
-      textFont: const Literal(<String>['Noto Sans Regular']),
-      textColor: const Literal(Colors.white),
-      textAllowOverlap: const Literal(true),
-      textIgnorePlacement: const Literal(true),
-    ));
-    await style.layers.add(SymbolStyleLayer(
-      id: _lyrGpsHeading,
-      sourceId: _srcStops,
-      filter: Expression.equal(Expression.get('kind'), const Literal('gps_heading')),
-      textField: const Literal('▲'),
-      textSize: const Literal(13.5),
-      textFont: const Literal(<String>['Noto Sans Regular']),
-      textColor: const Literal(Color(0xFF1D4ED8)),
-      textHaloColor: const Literal(Colors.white),
-      textHaloWidth: const Literal(1.6),
-      textOffset: const Literal(Offset(0.0, -1.1)),
-      textRotate: Expression.get('heading').asNumber([const Literal(0.0)]),
-      textRotationAlignment: const Literal(TextRotationAlignment.map),
-      textAllowOverlap: const Literal(true),
-      textIgnorePlacement: const Literal(true),
-    ));
-
     await style.layers.add(
       SymbolStyleLayer(
         id: _lyrOnewayArrows,
@@ -477,6 +421,81 @@ class _MapLibreViewportWidgetState extends State<MapLibreViewportWidget> {
       textColor: Literal(modoClaroOverlay ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)),
       textHaloColor: Literal(modoClaroOverlay ? Colors.white : const Color(0xFF0F1115)),
       textHaloWidth: const Literal(1.6),
+    ));
+
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrStopsHalo,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('gps')),
+      radius: const Literal(19.0),
+      color: const Literal(Color(0xFF2E7DF6)),
+      opacity: const Literal(0.22),
+      strokeColor: const Literal(Color(0x7A2E7DF6)),
+      strokeWidth: const Literal(1.2),
+    ));
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrSearchPinHalo,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('search_pin')),
+      radius: const Literal(22.0),
+      color: const Literal(Color(0xFFF59E0B)),
+      opacity: const Literal(0.26),
+      strokeColor: const Literal(Color(0xCCF59E0B)),
+      strokeWidth: const Literal(2.0),
+    ));
+    await style.layers.add(CircleStyleLayer(
+      id: _lyrStopsCircle,
+      sourceId: _srcStops,
+      filter: const Expression.raw([
+        'all',
+        ['!=', ['get', 'kind'], 'gps_heading'],
+        ['!', ['has', 'icon_id']],
+      ]),
+      radius: Expression.get('radius').asNumber([const Literal(10.0)]),
+      color: Expression.get('color').convertToColor([const Literal(Color(0xFF2E7DF6))]),
+      strokeColor: const Literal(Colors.white),
+      strokeWidth: const Literal(2.4),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrStopsLabel,
+      sourceId: _srcStops,
+      filter: const Expression.raw([
+        'all',
+        ['!=', ['get', 'kind'], 'gps_heading'],
+        ['!', ['has', 'icon_id']],
+      ]),
+      textField: Expression.get('label').asString([const Literal('')]),
+      textSize: const Literal(11.5),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textColor: const Literal(Colors.white),
+      textAllowOverlap: const Literal(true),
+      textIgnorePlacement: const Literal(true),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrStopsBadgeSprite,
+      sourceId: _srcStops,
+      filter: const Expression.raw(['has', 'icon_id']),
+      iconImage: Expression.get('icon_id')
+          .asString([const Literal(MapSpriteGenerator.stopOriginSpriteId)]),
+      iconSize: const Literal(1.0),
+      iconAllowOverlap: const Literal(true),
+      iconIgnorePlacement: const Literal(true),
+    ));
+    await style.layers.add(SymbolStyleLayer(
+      id: _lyrGpsHeading,
+      sourceId: _srcStops,
+      filter: Expression.equal(Expression.get('kind'), const Literal('gps_heading')),
+      textField: const Literal('▲'),
+      textSize: const Literal(13.5),
+      textFont: const Literal(<String>['Noto Sans Regular']),
+      textColor: const Literal(Color(0xFF1D4ED8)),
+      textHaloColor: const Literal(Colors.white),
+      textHaloWidth: const Literal(1.6),
+      textOffset: const Literal(Offset(0.0, -1.1)),
+      textRotate: Expression.get('heading').asNumber([const Literal(0.0)]),
+      textRotationAlignment: const Literal(TextRotationAlignment.map),
+      textAllowOverlap: const Literal(true),
+      textIgnorePlacement: const Literal(true),
     ));
   }
 
